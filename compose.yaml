@@ -1,8 +1,10 @@
+name: thermostat-agent
+
 services:
   agent:
     build: .
-    image: smart-thermostat:latest
-    container_name: smart-thermostat
+    image: thermostat-agent:latest
+    container_name: thermostat-agent
     # Live: the agent sets the thermostat. For a dry run, change this to --dry-run.
     command: ["node", "packages/agent/dist/index.js", "--live"]
     env_file: .env
