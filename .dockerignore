@@ -1,0 +1,9 @@
+# Secrets and personal data stay out of the image: .env comes in through env_file,
+# config/config.json is mounted.
+.env
+config/config.json
+data/
+**/node_modules
+**/dist
+*.log
+.git

@@ -1,0 +1,90 @@
+import { tool } from "@langchain/core/tools";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { ConfigSchema } from "../src/config.js";
+import { claudeDecider, type Situation } from "../src/decider.js";
+import type { ToolPort } from "../src/tools.js";
+
+const config = ConfigSchema.parse({ address: { postalCode: "97204", country: "US" } });
+const situation: Situation = {
+  localTime: "Wed 12:00",
+  location: "Portland",
+  latitude: 45.52,
+  longitude: -122.68,
+  thermostat: { mode: "HEAT", heatSetpointCelsius: 20.5 },
+  currentWeather: { windGustsKmh: 60 },
+  forecast: { hours: [] },
+};
+
+const answer = { offsetCelsius: 1, reasoning: "Strong gusts and rain.", factors: [{ factor: "wind", effectCelsius: 1 }] };
+
+function message(content: unknown[], stop_reason: string) {
+  return { id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content, stop_reason, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } };
+}
+
+/** A fake Anthropic client: records each request, replays canned responses. */
+function fakeAnthropic(responses: unknown[]) {
+  const requests: Record<string, any>[] = [];
+  const create = async (req: Record<string, any>) => {
+    requests.push(structuredClone(req));
+    const next = responses.shift();
+    if (!next) throw new Error("no more canned responses");
+    return next;
+  };
+  const client = { messages: { create }, beta: { messages: { create } } };
+  return { createClient: () => client as any, requests };
+}
+
+function fakeTools(calls: string[]): ToolPort {
+  const forecastTool = tool(async ({ hours }) => { calls.push(`forecast:${hours}`); return JSON.stringify({ hours: [] }); }, {
+    name: "get_weather_forecast",
+    description: "forecast",
+    schema: z.object({ latitude: z.number(), longitude: z.number(), hours: z.number() }),
+  });
+  return { call: async () => ({}) as never, readTools: () => [forecastTool] };
+}
+
+describe("claudeDecider", () => {
+  it("sends a request Claude Opus 5.5 accepts and parses the structured answer", async () => {
+    const fake = fakeAnthropic([message([{ type: "text", text: JSON.stringify(answer) }], "end_turn")]);
+    const decide = claudeDecider(config, fakeTools([]), { createClient: fake.createClient });
+    expect(await decide(situation)).toEqual(answer);
+
+    const req = fake.requests[0]!;
+    expect(req.model).toBe("claude-opus-5-5");
+    expect(req.output_config.effort).toBe("low");
+    expect(req.output_config.format.type).toBe("json_schema");
+    expect(req.output_config.format.schema.properties).toHaveProperty("offsetCelsius");
+    // Opus 5.5 rejects forced tool use and sampling parameters.
+    expect(req.tool_choice?.type ?? "auto").toBe("auto");
+    expect(req).not.toHaveProperty("temperature");
+    expect(req.thinking).toBeUndefined();
+    // Server-side refusal fallback.
+    expect(req.betas).toContain("server-side-fallback-2026-07-01");
+    expect(req.fallbacks).toBe("default");
+    // Only read tools reach the model.
+    expect(req.tools.map((t: { name: string }) => t.name)).toEqual(["get_weather_forecast"]);
+    expect(JSON.stringify(req.system)).toContain("20.5 °C");
+    expect(JSON.stringify(req.messages)).toContain("Wed 12:00");
+  });
+
+  it("lets the model call a tool first (LangChain runs the loop)", async () => {
+    const calls: string[] = [];
+    const fake = fakeAnthropic([
+      message([{ type: "tool_use", id: "toolu_1", name: "get_weather_forecast", input: { latitude: 45.52, longitude: -122.68, hours: 6 } }], "tool_use"),
+      message([{ type: "text", text: JSON.stringify(answer) }], "end_turn"),
+    ]);
+    const decide = claudeDecider(config, fakeTools(calls), { createClient: fake.createClient });
+    expect(await decide(situation)).toEqual(answer);
+    expect(calls).toEqual(["forecast:6"]);
+    expect(fake.requests).toHaveLength(2);
+    expect(JSON.stringify(fake.requests[1]!.messages)).toContain("tool_result");
+  });
+
+  it("doesn't send the fallback beta for models without server-side fallbacks", async () => {
+    const fake = fakeAnthropic([message([{ type: "text", text: JSON.stringify(answer) }], "end_turn")]);
+    await claudeDecider({ ...config, model: "claude-haiku-5-5" }, fakeTools([]), { createClient: fake.createClient })(situation);
+    expect(fake.requests[0]!.betas ?? []).not.toContain("server-side-fallback-2026-07-01");
+    expect(fake.requests[0]).not.toHaveProperty("fallbacks");
+  });
+});

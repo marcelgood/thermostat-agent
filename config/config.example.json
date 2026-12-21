@@ -1,0 +1,19 @@
+{
+  "address": { "street": "123 Example St", "city": "Springfield", "state": "IL", "postalCode": "62701", "country": "US" },
+  "baselineCelsius": 20.5,
+  "maxOffsetCelsius": 1.5,
+  "minCelsius": 18,
+  "maxCelsius": 22.5,
+  "schedule": {
+    "default": [{ "start": "08:00", "end": "23:45" }],
+    "overrides": {}
+  },
+  "intervalMinutes": 20,
+  "minChangeIntervalMinutes": 40,
+  "manualOverrideHoldMinutes": 180,
+  "maxDecisionAgeMinutes": 120,
+  "forecastHours": 3,
+  "dryRun": true,
+  "model": "claude-opus-5-5",
+  "effort": "low"
+}

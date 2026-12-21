@@ -1,0 +1,19 @@
+services:
+  agent:
+    build: .
+    image: smart-thermostat:latest
+    container_name: smart-thermostat
+    # Live: the agent sets the thermostat. For a dry run, change this to --dry-run.
+    command: ["node", "packages/agent/dist/index.js", "--live"]
+    env_file: .env
+    volumes:
+      - ./config/config.json:/app/config/config.json:ro
+      - thermostat-data:/app/data
+    restart: unless-stopped
+    init: true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  thermostat-data:

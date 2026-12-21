@@ -1,0 +1,166 @@
+import { MemorySaver } from "@langchain/langgraph";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ConfigSchema } from "../src/config.js";
+import type { Decision, Situation } from "../src/decider.js";
+import { buildGraph, runTick, type ThermostatStatus } from "../src/graph.js";
+import type { ToolPort } from "../src/tools.js";
+
+const location = { latitude: 45.52, longitude: -122.68, timezone: "America/Los_Angeles", displayName: "Portland" };
+const baseConfig = ConfigSchema.parse({ address: { postalCode: "97204", country: "US" }, dryRun: false });
+const calm = { temperatureCelsius: 12, apparentTemperatureCelsius: 11, precipitationMm: 0, cloudCoverPercent: 20, windSpeedKmh: 5, windGustsKmh: 10, shortwaveRadiationWm2: 200, isDay: true };
+const stormy = { ...calm, windSpeedKmh: 35, windGustsKmh: 60, precipitationMm: 2.5, cloudCoverPercent: 100, shortwaveRadiationWm2: 20 };
+
+/** A fake MCP server: a thermostat whose setpoint the agent (or a "person") can change. */
+function fakeHome() {
+  const home = {
+    thermostat: { deviceId: "t1", displayName: "Living Room", connectivity: "ONLINE", mode: "HEAT", eco: "OFF", heatSetpointCelsius: 20.5, ambientCelsius: 20.3, humidityPercent: 45, hvacStatus: "OFF" } as ThermostatStatus,
+    weather: calm as Record<string, unknown>,
+    calls: [] as string[],
+    sets: [] as number[],
+  };
+  const tools: ToolPort = {
+    async call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+      home.calls.push(name);
+      if (name === "get_thermostat_status") return { ...home.thermostat } as T;
+      if (name === "get_current_weather") return home.weather as T;
+      if (name === "get_weather_forecast") return { hours: [] } as T;
+      if (name === "set_heat_setpoint") {
+        home.sets.push(args.celsius as number);
+        home.thermostat.heatSetpointCelsius = args.celsius as number;
+        return {} as T;
+      }
+      throw new Error(`unexpected tool ${name}`);
+    },
+    readTools: () => [],
+  };
+  return { home, tools };
+}
+
+/** A fake model decision: +1 °C in wind and rain, 0 otherwise. */
+function fakeDecider() {
+  const seen: Situation[] = [];
+  const decide = async (s: Situation): Promise<Decision> => {
+    seen.push(s);
+    const w = s.currentWeather as typeof calm;
+    const offsetCelsius = w.windGustsKmh > 40 ? 1 : 0;
+    return { offsetCelsius, reasoning: offsetCelsius ? "windy and wet" : "calm", factors: [] };
+  };
+  return { decide, seen };
+}
+
+// 2027-01-13 (Wednesday), local times in PST (UTC-8).
+const at = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return new Date(Date.UTC(2027, 0, 13, h! + 8, m!));
+};
+
+describe("tick graph", () => {
+  let f: ReturnType<typeof fakeHome>;
+  let d: ReturnType<typeof fakeDecider>;
+  const graph = (config = baseConfig) =>
+    buildGraph({ config, location, tools: f.tools, decide: d.decide, checkpointer: new MemorySaver() });
+
+  beforeEach(() => {
+    f = fakeHome();
+    d = fakeDecider();
+  });
+
+  it("pauses without reading the weather when the thermostat is off", async () => {
+    f.home.thermostat.mode = "OFF";
+    const s = await runTick(graph(), at("12:00"));
+    expect(s.tick.paused).toBe("thermostat is off");
+    expect(f.home.calls).toEqual(["get_thermostat_status"]);
+    expect(d.seen).toHaveLength(0);
+  });
+
+  it("pauses outside the schedule", async () => {
+    const s = await runTick(graph(), at("07:00"));
+    expect(s.tick.paused).toBe("outside the schedule");
+    expect(d.seen).toHaveLength(0);
+  });
+
+  it("raises the setpoint in a storm, then reuses the decision while nothing changes", async () => {
+    f.home.weather = stormy;
+    const g = graph();
+    const first = await runTick(g, at("12:00"));
+    expect(f.home.sets).toEqual([21.5]);
+    expect(first.tick.applied).toEqual({ celsius: 21.5, dryRun: false });
+    expect(first.lastAgentSetpoint).toBe(21.5);
+    expect(d.seen[0]).toMatchObject({ localTime: "Wed 12:00", location: "Portland" });
+
+    const second = await runTick(g, at("12:20"));
+    expect(d.seen).toHaveLength(1); // no second model call
+    expect(second.tick.decisionReused).toBe(true);
+    expect(second.tick.guard?.action).toBe("keep");
+    expect(f.home.sets).toEqual([21.5]);
+  });
+
+  it("asks the model again when the weather changes, and goes back down", async () => {
+    f.home.weather = stormy;
+    const g = graph();
+    await runTick(g, at("12:00"));
+    f.home.weather = calm;
+    const s = await runTick(g, at("13:00"));
+    expect(d.seen).toHaveLength(2);
+    expect(s.tick.decisionReused).toBe(false);
+    expect(f.home.sets).toEqual([21.5, 20.5]);
+  });
+
+  it("asks the model again once the last decision is too old", async () => {
+    const g = graph();
+    await runTick(g, at("12:00"));
+    await runTick(g, at("13:00"));
+    expect(d.seen).toHaveLength(1);
+    await runTick(g, at("14:01"));
+    expect(d.seen).toHaveLength(2);
+  });
+
+  it("only logs what it would do in a dry run", async () => {
+    f.home.weather = stormy;
+    const s = await runTick(graph({ ...baseConfig, dryRun: true }), at("12:00"));
+    expect(s.tick.applied).toEqual({ celsius: 21.5, dryRun: true });
+    expect(f.home.sets).toEqual([]);
+    expect(f.home.calls).not.toContain("set_heat_setpoint");
+  });
+
+  it("holds off after a manual change, then resumes", async () => {
+    f.home.weather = stormy;
+    const g = graph();
+    await runTick(g, at("12:00")); // agent sets 21.5
+    f.home.thermostat.heatSetpointCelsius = 22.5; // someone turns it up
+
+    const detected = await runTick(g, at("12:20"));
+    expect(detected.tick.manualOverride).toBe(true);
+    expect(detected.holdUntil).toBe(new Date(at("12:20").getTime() + 180 * 60_000).toISOString());
+
+    const holding = await runTick(g, at("14:00"));
+    expect(holding.tick.paused).toContain("manual change");
+    expect(f.home.sets).toEqual([21.5]);
+
+    const resumed = await runTick(g, at("15:21"));
+    expect(resumed.tick.paused).toBeUndefined();
+    expect(resumed.holdUntil).toBeNull();
+    expect(f.home.sets).toEqual([21.5, 21.5]); // back to the agent's target
+  });
+
+  it("doesn't treat a return to the baseline as a manual change", async () => {
+    f.home.weather = stormy;
+    const g = graph();
+    await runTick(g, at("12:00"));
+    f.home.thermostat.heatSetpointCelsius = 20.5; // e.g. the Nest's own schedule
+    const s = await runTick(g, at("13:00"));
+    expect(s.tick.manualOverride).toBeUndefined();
+    expect(f.home.sets).toEqual([21.5, 21.5]);
+  });
+
+  it("adopts the setpoint while paused, so the next morning isn't a manual change", async () => {
+    const g = graph();
+    await runTick(g, at("12:00"));
+    f.home.thermostat.heatSetpointCelsius = 18; // overnight setting
+    const night = await runTick(g, at("07:00"));
+    expect(night.lastAgentSetpoint).toBe(18);
+    const morning = await runTick(g, at("08:00"));
+    expect(morning.tick.manualOverride).toBeUndefined();
+    expect(f.home.sets).toEqual([20.5]);
+  });
+});

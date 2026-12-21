@@ -1,0 +1,33 @@
+{
+  "name": "smart-thermostat",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/mcp-server",
+    "packages/agent"
+  ],
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "build": "npm run build -w packages/mcp-server && npm run build -w packages/agent",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "vitest run",
+    "accessories": "npm run accessories -w packages/mcp-server",
+    "agent": "npm run build && node packages/agent/dist/index.js",
+    "once": "npm run build && node packages/agent/dist/index.js --once",
+    "once:live": "npm run build && node packages/agent/dist/index.js --once --live",
+    "start": "npm run build && node packages/agent/dist/index.js",
+    "start:live": "npm run build && node packages/agent/dist/index.js --live"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "esbuild@0.28.2": true
+  }
+}

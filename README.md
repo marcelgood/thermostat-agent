@@ -1,0 +1,105 @@
+# Smart Thermostat agent
+
+An AI agent that adjusts a Nest thermostat's heat setpoint to the weather. The home is comfortable at 20.5 °C on a calm, dry day. Wind, rain and heavy overcast make it feel colder through the windows, so the agent raises the setpoint a little. Strong sun makes it feel warmer, so the agent lowers it.
+
+- **Workflow:** a LangGraph `StateGraph` runs every 20 minutes. The decision itself comes from a LangChain agent (`createAgent`) using Claude.
+- **Thermostat and weather:** an MCP server reaches the Nest through Homebridge (homebridge-nest), and the weather through Open-Meteo.
+- **Safety:** the model only proposes an offset. Code clamps, rounds and rate-limits it, and only that code writes the setpoint.
+
+## How a tick works
+
+```
+readThermostat → gate ─(paused)→ end
+                      └→ readWeather ─(nothing changed)→ reuse ─┐
+                                     └→ decide (Claude) ────────┴→ guard ─(keep)→ end
+                                                                         └→ apply → end
+```
+
+1. **readThermostat** reads mode, Eco, setpoint, and indoor temperature and humidity through the MCP server.
+2. **gate** pauses if any of these is true:
+   - the thermostat is off, in Eco, offline, or not in HEAT mode;
+   - the time is outside the schedule (default 08:00–23:45, local time at the configured address);
+   - a manual change is being held.
+3. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
+4. **readWeather** gets the current weather and a 3-hour forecast. If nothing that matters has changed since the last decision (coarse buckets for wind, rain, cloud, sun, outdoor and indoor temperature) and that decision is under 2 h old, the agent reuses it instead of asking Claude again.
+5. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It can call the read-only tools (for example for a longer forecast). It never gets the tool that sets the temperature.
+6. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to 0.5 °C, ignores changes under 0.5 °C, and allows at most one change every 40 minutes.
+7. **apply** sets the new setpoint through Homebridge (or only logs it in a dry run).
+
+The state that carries over between ticks (the last setpoint, the hold, the last decision) is stored by a LangGraph SQLite checkpointer in `data/agent.sqlite`.
+
+## Setup
+
+Requires Node 26 (any 26.x; pinned in `.node-version` and `engines`). With nvs, `nvs use 26` or `nvs auto`.
+
+1. **Homebridge.**
+   - The agent uses the Homebridge UI's REST API, which can only control accessories in insecure mode. Check that it's on: in the Homebridge UI, Settings → "Homebridge Insecure Mode" (`-I`).
+   - Create a Homebridge UI user just for the agent (Users, in the Homebridge UI menu), **without 2FA**. It doesn't need to be an admin: any signed-in user can control accessories. The agent signs in by itself every few hours and can't enter 2FA codes, so your own user, with 2FA, won't work. After a rejected login, the agent waits 30 minutes before trying again, because Homebridge locks a user out after 10 failed logins.
+   - homebridge-nest should show the thermostat and its Eco Mode switch.
+2. **`.env`**: copy `.env.example` to `.env` and fill in:
+   - `ANTHROPIC_API_KEY`, from the Claude Console (platform.claude.com) → API keys;
+   - `HOMEBRIDGE_URL` (default `http://homebridge.local:8581`), `HOMEBRIDGE_USERNAME` and `HOMEBRIDGE_PASSWORD`.
+3. **`config/config.json`**: copy `config/config.example.json` and set your address. It is gitignored because it holds a home address (see "Configuration" below).
+4. `npm install`, then `npm run accessories`. This signs in to Homebridge, lists the thermostats and switches, and shows what the agent will read. If the Eco switch isn't found automatically, set `HOMEBRIDGE_ECO_SWITCH_NAME` to its name. With several thermostats, set `HOMEBRIDGE_THERMOSTAT_NAME`.
+5. `npm run once` runs one tick in a dry run: it logs what it would do and changes nothing. (`npm run once:live` runs one tick for real.)
+6. `npm start` runs on the schedule. It stays in dry-run mode until you set `"dryRun": false` in the config, or start it with `npm run start:live`.
+
+In PowerShell, use these scripts rather than passing arguments after `--`: PowerShell drops the `--`, so npm takes `--once` as one of its own options and the agent never sees it.
+
+## Running in Docker
+
+[compose.yaml](compose.yaml) runs the agent **live** in a container that restarts by itself (`restart: unless-stopped`, so also after a reboot once Docker Desktop is running).
+
+- The secrets come from `.env` (`env_file`); `config/config.json` is mounted read-only. Neither is in the image ([.dockerignore](.dockerignore)).
+- State and the decision log live in the `thermostat-data` volume.
+- The agent passes the MCP server only the `HOMEBRIDGE_*` variables, not the Anthropic key.
+
+| | |
+|---|---|
+| Start or update | `docker compose up -d --build` |
+| Follow the decisions | `docker compose logs -f` |
+| The decision log file | `docker compose cp agent:/app/data/decisions.log data/docker-decisions.log` |
+| One dry-run tick | `docker compose run --rm agent node packages/agent/dist/index.js --once --dry-run` |
+| Stop | `docker compose down` (keeps the volume; `down -v` deletes it) |
+
+After editing `config/config.json`, run `docker compose restart`. To run in dry-run mode, change `--live` to `--dry-run` in `compose.yaml`.
+
+## Configuration (`config/config.json`)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `address` | required | `postalCode` and `country` (two-letter code) are required; `street`, `city` and `state` make the location more precise. Geocoded once with OpenStreetMap Nominatim (fallback: Open-Meteo's geocoder) and cached in `data/location.json`. The timezone comes from the coordinates. |
+| `locationOverride` | none | `{ latitude, longitude, timezone }`, which skips geocoding. |
+| `baselineCelsius` | 20.5 | The comfortable setpoint on a calm, dry day. |
+| `maxOffsetCelsius` | 1.5 | The furthest the agent moves away from the baseline. |
+| `minCelsius` / `maxCelsius` | 18 / 22.5 | Hard limits. The MCP server also refuses anything outside 15–25 °C. |
+| `schedule` | 08:00–23:45 daily | `default`: a list of `{start, end}` windows. `overrides`: per weekday (`mon`…`sun`), e.g. `"sat": [{"start": "09:00", "end": "23:45"}]`; `[]` means not on that day. A window may run past midnight. |
+| `intervalMinutes` | 20 | How often a tick runs. |
+| `minChangeIntervalMinutes` | 40 | The shortest time between two changes. |
+| `manualOverrideHoldMinutes` | 180 | How long a manual change is left alone. |
+| `maxDecisionAgeMinutes` | 120 | Ask Claude again after this long, even if the weather hasn't changed. |
+| `forecastHours` | 3 | Forecast hours included with each decision. |
+| `dryRun` | true | Log only. |
+| `model` / `effort` | `claude-opus-5-5` / `low` | The Claude model, and how much it thinks (`low` is plenty for this). |
+
+## Logs
+
+Each tick writes one JSON line to stdout and to `data/decisions.log`. Its `summary` field says what happened in plain words, e.g. `would set 21 → 21.5 °C (dry run) (offset +1 °C)`. The rest of the line records what it saw, Claude's offset and reasoning, the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
+
+## Cost
+
+Claude is only asked when the weather has changed noticeably or the last answer is over 2 h old, so usually a few times an hour at most, and only within the schedule. On Opus 5.5 at `low` effort that should be well under a dollar a day. Setting `"model": "claude-haiku-5-5"` costs less.
+
+## Layout
+
+- [packages/mcp-server](packages/mcp-server): the MCP server (stdio). Tools: `get_thermostat_status`, `set_heat_setpoint`, `resolve_location`, `get_current_weather`, `get_weather_forecast`. The agent starts it as a child process. It can also be used from any MCP client, e.g. `npx @modelcontextprotocol/inspector node packages/mcp-server/dist/index.js`.
+- [packages/agent](packages/agent): the LangGraph workflow ([graph.ts](packages/agent/src/graph.ts)), the rules ([policy.ts](packages/agent/src/policy.ts), [schedule.ts](packages/agent/src/schedule.ts)), and the Claude agent ([decider.ts](packages/agent/src/decider.ts)).
+
+## Development
+
+- `npm test`: unit tests, plus the graph with a fake thermostat and a fake model, plus the exact request sent to Claude.
+- `npm run typecheck`, `npm run build`.
+
+Notes:
+- Claude Opus 5.5 rejects forced tool use. LangChain's default structured output for it forces a tool call, so [decider.ts](packages/agent/src/decider.ts) uses `providerStrategy` (Claude's native structured outputs) instead. `decider.test.ts` checks the request.
+- The decider also turns on the API's server-side refusal fallback (`fallbacks: "default"`) for the models that support it.
