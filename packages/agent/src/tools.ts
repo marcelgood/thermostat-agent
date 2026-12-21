@@ -1,4 +1,4 @@
-import { MultiServerMCPClient } from "@langchain/mcp-adapters";
+import { MCPAdapter } from "@langchain/mcp-adapters";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { mcpServerEntry, repoRoot } from "./paths.js";
 
@@ -57,10 +57,10 @@ export function mcpServerEnv(env: NodeJS.ProcessEnv = process.env): Record<strin
 
 /** Starts the MCP server (packages/mcp-server/dist/index.js) as a child process over stdio. */
 export async function connectMcp(): Promise<{ port: ToolPort; close: () => Promise<void> }> {
-  const client = new MultiServerMCPClient({
-    mcpServers: {
+  const client = new MCPAdapter({
+    servers: {
       thermostat: {
-        transport: "stdio",
+        type: "stdio",
         command: process.execPath,
         args: [mcpServerEntry],
         cwd: repoRoot,
@@ -72,6 +72,6 @@ export async function connectMcp(): Promise<{ port: ToolPort; close: () => Promi
     prefixToolNameWithServerName: false,
     throwOnLoadError: true,
   });
-  const tools = await client.getTools();
+  const tools = await client.listTools();
   return { port: toolPort(tools), close: () => client.close() };
 }
