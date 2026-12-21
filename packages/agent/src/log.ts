@@ -1,7 +1,8 @@
 /**
- * The decision log: one JSON line per tick, to stdout (so `docker compose logs` shows it) and to
- * data/decisions.log. It records what the agent saw, what the model proposed, what the guard
- * made of it and what was written: enough to judge and tune the agent's behaviour afterwards.
+ * The decision log. Each tick appends one JSON line to data/decisions.log, recording what the
+ * agent saw, what the model proposed, what the guard made of it and what was written: enough to
+ * judge and tune the agent's behaviour afterwards. stdout (`docker compose logs`) gets the same
+ * tick as a few lines of plain text (describeTick).
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -28,12 +29,13 @@ export function summary(s: GraphState, outcome: string): string {
   }
 }
 
-/** One JSON line per tick: what the agent saw, decided and did. */
-export function tickRecord(s: GraphState): Record<string, unknown> {
+/**
+ * eco-off / would-turn-eco-off: exitEco ran (live / dry run); paused: the gate stopped the tick;
+ * set / would-set: apply ran (live / dry run); kept: the guard decided not to change anything.
+ */
+export function outcomeOf(s: GraphState): string {
   const t = s.tick;
-  // eco-off / would-turn-eco-off: exitEco ran (live / dry run); paused: the gate stopped the
-  // tick; set / would-set: apply ran (live / dry run); kept: the guard decided not to change anything.
-  const outcome = t.ecoTurnedOff
+  return t.ecoTurnedOff
     ? t.ecoTurnedOff.dryRun
       ? "would-turn-eco-off"
       : "eco-off"
@@ -44,6 +46,12 @@ export function tickRecord(s: GraphState): Record<string, unknown> {
         ? "would-set"
         : "set"
       : "kept";
+}
+
+/** One JSON line per tick: what the agent saw, decided and did. */
+export function tickRecord(s: GraphState): Record<string, unknown> {
+  const t = s.tick;
+  const outcome = outcomeOf(s);
   return {
     at: t.now,
     localTime: t.localTime,
@@ -81,10 +89,56 @@ export function tickRecord(s: GraphState): Record<string, unknown> {
   };
 }
 
-/** Prints the record as one JSON line and appends it to `file`. */
-export function writeLog(file: string, record: Record<string, unknown>): void {
-  const line = JSON.stringify(record);
-  console.log(line);
+const signed = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
+const known = <T>(v: T | null | undefined, f: (v: T) => string) => (v === null || v === undefined ? null : f(v));
+const joined = (parts: (string | null)[]) => parts.filter((p) => p !== null).join(", ");
+
+/**
+ * The tick for people: a headline (the summary) and, indented below it, what the agent saw and
+ * why it decided as it did. This is what stdout (`docker compose logs`) shows.
+ */
+export function describeTick(s: GraphState): string {
+  const t = s.tick;
+  const lines = [`${t.localTime ?? t.now}  ${summary(s, outcomeOf(s))}`];
+  const th = t.status;
+  if (th) {
+    lines.push(
+      "  Inside:  " +
+        joined([
+          known(th.ambientCelsius, (c) => `${c} °C`),
+          known(th.humidityPercent, (h) => `${h} % humidity`),
+          known(th.hvacStatus, (h) => `heating ${h.toLowerCase()}`),
+          known(th.heatSetpointCelsius, (c) => `setpoint ${c} °C`),
+          `${th.mode}${th.eco !== "OFF" ? `, Eco ${th.eco}` : ""}`,
+          th.occupancy.toLowerCase(),
+        ]),
+    );
+  }
+  const w = t.weather;
+  if (w) {
+    lines.push(
+      "  Outside: " +
+        joined([
+          `${w.temperatureCelsius} °C (feels like ${w.apparentTemperatureCelsius})`,
+          `wind ${w.windSpeedKmh} km/h (gusts ${w.windGustsKmh})`,
+          `${w.cloudCoverPercent} % cloud`,
+          w.precipitationMm > 0 ? `${w.precipitationMm} mm rain` : "dry",
+          w.isDay ? `sun ${w.shortwaveRadiationWm2} W/m²` : "night",
+        ]),
+    );
+  }
+  const d = t.decision;
+  if (d) {
+    lines.push(`  Claude${t.decisionReused ? " (earlier answer, reused)" : ""}: ${d.reasoning}`);
+    if (d.factors.length) lines.push("  Factors: " + d.factors.map((f) => `${f.factor.replaceAll("_", " ")} ${signed(f.effectCelsius)}`).join(", "));
+  }
+  if (s.holdUntil && !t.paused?.startsWith("manual change")) lines.push(`  Holding a manual change until ${s.holdUntil}`);
+  return lines.join("\n");
+}
+
+/** Prints `text` to stdout and appends the record to `file` as one JSON line. */
+export function writeLog(file: string, record: Record<string, unknown>, text: string): void {
+  console.log(text);
   mkdirSync(dirname(file), { recursive: true });
-  appendFileSync(file, line + "\n", "utf8");
+  appendFileSync(file, JSON.stringify(record) + "\n", "utf8");
 }

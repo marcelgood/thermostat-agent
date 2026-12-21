@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GraphState } from "../src/graph.js";
-import { tickRecord } from "../src/log.js";
+import { describeTick, tickRecord } from "../src/log.js";
 
 const status = { deviceId: "t1", displayName: "x", connectivity: "ONLINE", mode: "HEAT", eco: "OFF", occupancy: "OCCUPIED", heatSetpointCelsius: 21, ambientCelsius: 21, humidityPercent: 52, hvacStatus: "OFF" };
 const decision = { offsetCelsius: 1, reasoning: "windy", factors: [], at: "", inputsKey: "" };
@@ -26,5 +26,28 @@ describe("tickRecord", () => {
     const eco = { paused: "somebody is home: turning Eco off", exitEco: true };
     expect(tickRecord(state({ ...eco, ecoTurnedOff: { dryRun: false } }))).toMatchObject({ outcome: "eco-off", summary: "turned Eco off: somebody is home" });
     expect(tickRecord(state({ ...eco, ecoTurnedOff: { dryRun: true } })).outcome).toBe("would-turn-eco-off");
+  });
+});
+
+describe("describeTick", () => {
+  const weather = { temperatureCelsius: 3.5, apparentTemperatureCelsius: -1.2, precipitationMm: 0.4, cloudCoverPercent: 90, windSpeedKmh: 28, windGustsKmh: 45, shortwaveRadiationWm2: 0, isDay: false };
+  it("prints the summary, what the agent saw and Claude's reasoning as plain text", () => {
+    const factors = [{ factor: "wind" as const, effectCelsius: 0.5 }, { factor: "outdoor_temperature" as const, effectCelsius: 0.5 }];
+    const text = describeTick(state({ weather, decision: { ...decision, factors }, applied: { celsius: 21.5, dryRun: true } }));
+    expect(text).toBe(
+      [
+        "Sun 22:09  would set 21 → 21.5 °C (dry run) (offset +1 °C)",
+        "  Inside:  21 °C, 52 % humidity, heating off, setpoint 21 °C, HEAT, occupied",
+        "  Outside: 3.5 °C (feels like -1.2), wind 28 km/h (gusts 45), 90 % cloud, 0.4 mm rain, night",
+        "  Claude: windy",
+        "  Factors: wind +0.5, outdoor temperature +0.5",
+      ].join("\n"),
+    );
+    expect(text).not.toContain("{");
+  });
+  it("prints only what a paused tick has", () => {
+    expect(describeTick(state({ paused: "outside the schedule" }))).toBe(
+      "Sun 22:09  paused: outside the schedule\n  Inside:  21 °C, 52 % humidity, heating off, setpoint 21 °C, HEAT, occupied",
+    );
   });
 });
