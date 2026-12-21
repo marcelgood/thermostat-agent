@@ -8,11 +8,34 @@ An AI agent that adjusts a Nest thermostat's heat setpoint to the weather. The h
 
 ## How a tick works
 
-```
-readThermostat → gate ─(paused)→ end
-                      └→ readWeather ─(nothing changed)→ reuse ─┐
-                                     └→ decide (Claude) ────────┴→ guard ─(keep)→ end
-                                                                         └→ apply → end
+The graph, as LangGraph draws it (`drawMermaid()`), with the branch conditions added as labels. Dotted edges are conditional.
+
+```mermaid
+%%{init: {'flowchart': {'curve': 'linear'}}}%%
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	readThermostat(readThermostat)
+	gate(gate)
+	readWeather(readWeather)
+	reuse(reuse)
+	decide("decide (Claude)")
+	guard(guard)
+	apply(apply)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> readThermostat;
+	apply --> __end__;
+	decide --> guard;
+	readThermostat --> gate;
+	reuse --> guard;
+	gate -.-> readWeather;
+	gate -. paused .-> __end__;
+	readWeather -. nothing changed .-> reuse;
+	readWeather -.-> decide;
+	guard -. set .-> apply;
+	guard -. keep .-> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2;
+	classDef first fill-opacity:0;
+	classDef last fill:#bfb6fc;
 ```
 
 1. **readThermostat** reads mode, Eco, setpoint, and indoor temperature and humidity through the MCP server.
@@ -135,7 +158,7 @@ Claude is only asked when the weather has changed noticeably or the last answer 
 
 ## Development
 
-- `npm test`: unit tests, plus the graph with a fake thermostat and a fake model, plus the exact request sent to Claude.
+- `npm test`: unit tests, plus the graph with a fake thermostat and a fake model, plus the exact request sent to Claude. `readme-diagram.test.ts` fails when the diagram in "How a tick works" no longer matches the graph: after changing nodes or edges in [graph.ts](packages/agent/src/graph.ts), regenerate it with `drawMermaid()` and re-add the edge labels.
 - `npm run typecheck`, `npm run build`.
 
 Notes:
