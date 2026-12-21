@@ -1,0 +1,28 @@
+# The agent on the Raspberry Pi that runs Homebridge (see "Running on a Raspberry Pi" in the README).
+# scripts/deploy-pi.ps1 copies this file to the Pi as compose.yaml, next to .env and config/config.json.
+# The image is built on the PC for linux/arm64 and loaded on the Pi, so there is no build section here.
+name: thermostat-agent
+
+services:
+  agent:
+    image: thermostat-agent:latest
+    # Never look for the image in a registry: it only exists on the Pi, loaded by the deploy script.
+    pull_policy: never
+    container_name: thermostat-agent
+    # Live: the agent sets the thermostat. For a dry run, change this to --dry-run.
+    command: ["node", "packages/agent/dist/index.js", "--live"]
+    # The Pi's own network, so Homebridge is at localhost: set HOMEBRIDGE_URL=http://localhost:8581
+    # in the Pi's .env. homebridge.local doesn't resolve inside the container (no mDNS there).
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./config/config.json:/app/config/config.json:ro
+      - thermostat-data:/app/data
+    restart: unless-stopped
+    init: true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  thermostat-data:

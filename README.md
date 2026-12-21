@@ -64,6 +64,43 @@ In PowerShell, use these scripts rather than passing arguments after `--`: Power
 
 After editing `config/config.json`, run `docker compose restart`. To run in dry-run mode, change `--live` to `--dry-run` in `compose.yaml`.
 
+## Running on a Raspberry Pi
+
+The agent can run in Docker on the Pi that runs Homebridge. Its Node 26 stays inside the image, apart from the Node that Homebridge brings. The image is built on the PC for `linux/arm64` and copied to the Pi, so the source and the build never go to the Pi. [compose.pi.yaml](compose.pi.yaml) is the Pi's `compose.yaml`. It differs from the PC's in three ways:
+
+- it has no `build` section;
+- it uses the Pi's own network (`network_mode: host`), so Homebridge is at `localhost`;
+- it never pulls the image from a registry.
+
+**Once, on the Pi:**
+
+1. Check that the Pi runs a 64-bit OS: `uname -m` must print `aarch64`.
+2. Install Docker Engine (not Docker Desktop): `curl -fsSL https://get.docker.com | sh`. Then add your user to the `docker` group with `sudo usermod -aG docker $USER`, and sign in again. Docker's service starts at boot, and `restart: unless-stopped` brings the agent back after a power cut.
+3. Make sure you can reach the Pi with `ssh` from the PC. An SSH key saves typing the password at each step of the script.
+
+**Deploying, from the PC** (Docker Desktop builds the arm64 image through emulation):
+
+```powershell
+.\scripts\deploy-pi.ps1 -PiHost pi@homebridge.local
+```
+
+[scripts/deploy-pi.ps1](scripts/deploy-pi.ps1) builds the image and copies it and `compose.yaml` to `~/thermostat-agent` on the Pi. It then loads the image and runs `docker compose up -d`, which replaces the running container if the image changed, and removes the previous image. The PC's own `thermostat-agent:latest` isn't touched. Run the script again after every change. With `-NoStart`, it only loads the image.
+
+The first time, the script stops after loading the image, because the Pi doesn't have the settings yet. Copy them over:
+
+```powershell
+scp .env pi@homebridge.local:thermostat-agent/.env
+scp config/config.json pi@homebridge.local:thermostat-agent/config/config.json
+```
+
+Then edit the Pi's `.env` and set `HOMEBRIDGE_URL=http://localhost:8581` (or Homebridge UI's port, if you changed it). `homebridge.local` doesn't resolve inside the container, because there's no mDNS there. Before going live, run one dry-run tick on the Pi (`cd thermostat-agent` first):
+
+```sh
+docker compose run --rm agent node packages/agent/dist/index.js --once --dry-run
+```
+
+Then start the agent with `docker compose up -d`. The commands in the table above work on the Pi too, in `~/thermostat-agent`, except "Start or update": `--build` doesn't apply there, so use the script instead. The state lives in the Pi's own `thermostat-data` volume, so the agent starts over there: the hold and the last decision don't carry over from the PC. Stop the PC's container (`docker compose down`) so that only one agent sets the thermostat.
+
 ## Configuration (`config/config.json`)
 
 | Setting | Default | Meaning |
@@ -94,6 +131,7 @@ Claude is only asked when the weather has changed noticeably or the last answer 
 
 - [packages/mcp-server](packages/mcp-server): the MCP server (stdio). Tools: `get_thermostat_status`, `set_heat_setpoint`, `resolve_location`, `get_current_weather`, `get_weather_forecast`. The agent starts it as a child process. It can also be used from any MCP client, e.g. `npx @modelcontextprotocol/inspector node packages/mcp-server/dist/index.js`.
 - [packages/agent](packages/agent): the LangGraph workflow ([graph.ts](packages/agent/src/graph.ts)), the rules ([policy.ts](packages/agent/src/policy.ts), [schedule.ts](packages/agent/src/schedule.ts)), and the Claude agent ([decider.ts](packages/agent/src/decider.ts)).
+- [scripts/deploy-pi.ps1](scripts/deploy-pi.ps1): builds the image for the Raspberry Pi and deploys it there, with [compose.pi.yaml](compose.pi.yaml).
 
 ## Development
 
