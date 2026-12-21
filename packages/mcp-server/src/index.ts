@@ -77,7 +77,8 @@ server.registerTool(
     title: "Thermostat status",
     description:
       "Reads the Nest thermostat: mode (HEAT/COOL/HEATCOOL/OFF), eco (MANUAL_ECO or OFF), heat setpoint, " +
-      "indoor temperature and humidity, whether the heating is running, and connectivity. Temperatures in °C.",
+      "indoor temperature and humidity, whether the heating is running, and connectivity. Temperatures in °C. " +
+      "Also occupancy (OCCUPIED, UNOCCUPIED or UNKNOWN): whether anybody is home.",
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
   () => run(() => homebridge().status()),
@@ -99,15 +100,40 @@ server.registerTool(
     // whoever calls this tool, it never changes a thermostat that is off, in Eco or offline.
     return run(async () => {
       const client = homebridge();
-      const { thermostat, eco } = await client.thermostat();
-      const before = toStatus(thermostat, eco);
+      const home = await client.home();
+      const before = toStatus(home);
       if (before.connectivity === "OFFLINE") throw new Error("Refused: the thermostat is offline.");
       if (before.mode !== "HEAT") throw new Error(`Refused: the thermostat is in ${before.mode} mode, not HEAT.`);
       if (before.eco === "MANUAL_ECO") throw new Error("Refused: the thermostat is in Eco mode.");
-      await client.setTargetTemperature(thermostat.uniqueId, celsius);
+      await client.setTargetTemperature(home.thermostat.uniqueId, celsius);
       return { previousCelsius: before.heatSetpointCelsius, newCelsius: celsius };
     });
   },
+);
+
+server.registerTool(
+  "exit_eco_mode",
+  {
+    title: "Turn Eco off",
+    description:
+      "Turns the Nest's Eco mode off, so it goes back to its normal setpoint. Refused while the occupancy switch " +
+      "says nobody is home. Does nothing if Eco is already off.",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  () =>
+    // Like set_heat_setpoint, it checks the state itself, whoever calls it: it never takes an
+    // empty home out of Eco.
+    run(async () => {
+      const client = homebridge();
+      const home = await client.home();
+      const before = toStatus(home);
+      if (!home.eco) throw new Error("Refused: no Eco switch found in Homebridge (set HOMEBRIDGE_ECO_SWITCH_NAME).");
+      if (before.connectivity === "OFFLINE") throw new Error("Refused: the thermostat is offline.");
+      if (before.occupancy === "UNOCCUPIED") throw new Error("Refused: nobody is home.");
+      if (before.eco !== "MANUAL_ECO") return { ecoWasOn: false };
+      await client.setSwitch(home.eco.uniqueId, false);
+      return { ecoWasOn: true };
+    }),
 );
 
 server.registerTool(

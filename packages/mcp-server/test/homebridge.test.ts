@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HomebridgeClient, findEcoSwitch, findThermostat, toStatus, type HbService } from "../src/homebridge/client.js";
+import { HomebridgeClient, findEcoSwitch, findOccupancySwitch, findThermostat, toStatus, type HbService } from "../src/homebridge/client.js";
 
 const bridge = { name: "Homebridge", username: "0E:AA:BB:CC:DD:EE" };
 const thermostat: HbService = {
@@ -19,15 +19,21 @@ const thermostat: HbService = {
 };
 const eco: HbService = { uniqueId: "eco1", aid: 7, type: "Switch", serviceName: "Living Room Eco Mode", instance: bridge, values: { On: false } };
 const otherSwitch: HbService = { uniqueId: "sw2", aid: 9, type: "Switch", serviceName: "Porch Light", instance: bridge, values: { On: true } };
+/** A homebridge-dummy switch with its mirroring occupancy sensor, as in a real setup. */
+const occupied: HbService = { uniqueId: "occ1", aid: 78, type: "Switch", serviceName: "Home Occupied", instance: bridge, values: { On: 1 } };
+const dummySensor: HbService = { uniqueId: "occ1s", aid: 78, type: "OccupancySensor", serviceName: "Home Occupied", instance: bridge, values: { OccupancyDetected: 1 } };
+/** homebridge-nest's own Home/Away sensor, which can have the same name. */
+const nestSensor: HbService = { uniqueId: "nest-away", aid: 14, type: "OccupancySensor", serviceName: "Home Occupied", instance: bridge, values: { OccupancyDetected: 0 } };
 
 describe("toStatus", () => {
   it("maps the HomeKit thermostat to the agent's status", () => {
-    expect(toStatus(thermostat, eco, new Date("2027-01-13T20:00:00Z"))).toEqual({
+    expect(toStatus({ thermostat, eco, occupancy: occupied }, new Date("2027-01-13T20:00:00Z"))).toEqual({
       deviceId: "abc123",
       displayName: "Living Room Thermostat",
       connectivity: "UNKNOWN",
       mode: "HEAT",
       eco: "OFF",
+      occupancy: "OCCUPIED",
       heatSetpointCelsius: 20.5,
       coolSetpointCelsius: null,
       ambientCelsius: 20.1,
@@ -38,15 +44,22 @@ describe("toStatus", () => {
   });
 
   it("reads Eco from the switch, and OFF/HEATCOOL modes", () => {
-    expect(toStatus(thermostat, { ...eco, values: { On: true } }).eco).toBe("MANUAL_ECO");
-    expect(toStatus(thermostat, undefined).eco).toBe("UNKNOWN");
-    expect(toStatus({ ...thermostat, values: { ...thermostat.values, TargetHeatingCoolingState: 0 } }, eco).mode).toBe("OFF");
-    const auto = toStatus({ ...thermostat, values: { ...thermostat.values, TargetHeatingCoolingState: 3, HeatingThresholdTemperature: 19, CoolingThresholdTemperature: 24 } }, eco);
+    const occupancy = undefined;
+    expect(toStatus({ thermostat, eco: { ...eco, values: { On: true } }, occupancy }).eco).toBe("MANUAL_ECO");
+    expect(toStatus({ thermostat, eco: undefined, occupancy }).eco).toBe("UNKNOWN");
+    expect(toStatus({ thermostat: { ...thermostat, values: { ...thermostat.values, TargetHeatingCoolingState: 0 } }, eco, occupancy }).mode).toBe("OFF");
+    const auto = toStatus({ thermostat: { ...thermostat, values: { ...thermostat.values, TargetHeatingCoolingState: 3, HeatingThresholdTemperature: 19, CoolingThresholdTemperature: 24 } }, eco, occupancy });
     expect(auto).toMatchObject({ mode: "HEATCOOL", heatSetpointCelsius: 19, coolSetpointCelsius: 24 });
   });
 
   it("reports a StatusFault as offline", () => {
-    expect(toStatus({ ...thermostat, values: { ...thermostat.values, StatusFault: 1 } }, eco).connectivity).toBe("OFFLINE");
+    expect(toStatus({ thermostat: { ...thermostat, values: { ...thermostat.values, StatusFault: 1 } }, eco, occupancy: undefined }).connectivity).toBe("OFFLINE");
+  });
+
+  it("reads occupancy from the switch", () => {
+    expect(toStatus({ thermostat, eco, occupancy: { ...occupied, values: { On: 0 } } }).occupancy).toBe("UNOCCUPIED");
+    expect(toStatus({ thermostat, eco, occupancy: { ...occupied, values: { On: false } } }).occupancy).toBe("UNOCCUPIED");
+    expect(toStatus({ thermostat, eco, occupancy: undefined }).occupancy).toBe("UNKNOWN");
   });
 });
 
@@ -63,6 +76,13 @@ describe("finding the services", () => {
   });
   it("uses the configured Eco switch name", () => {
     expect(findEcoSwitch(all, thermostat, { url: "x", ecoSwitchName: "Porch Light" })?.uniqueId).toBe("sw2");
+  });
+  it("finds the occupancy switch, not the occupancy sensors with the same name", () => {
+    const home = [...all, nestSensor, dummySensor, occupied];
+    expect(findOccupancySwitch(home, { url: "x" })?.uniqueId).toBe("occ1");
+    expect(findOccupancySwitch(all, { url: "x" })).toBeUndefined();
+    expect(findOccupancySwitch(home, { url: "x", occupancySwitchName: "Porch Light" })?.uniqueId).toBe("sw2");
+    expect(() => findOccupancySwitch([...home, { ...occupied, uniqueId: "occ2", aid: 79 }], { url: "x" })).toThrow(/Several switches named "Home Occupied"/);
   });
 });
 
@@ -86,8 +106,9 @@ describe("HomebridgeClient", () => {
         expireNext = false;
         return new Response("expired", { status: 401 });
       }
-      if (url.pathname === "/api/accessories" && method === "GET") return Response.json([thermostat, eco]);
+      if (url.pathname === "/api/accessories" && method === "GET") return Response.json([thermostat, eco, occupied]);
       if (url.pathname === "/api/accessories/abc123" && method === "PUT") return Response.json({ ...thermostat });
+      if (url.pathname === "/api/accessories/eco1" && method === "PUT") return Response.json({ ...eco });
       return new Response("not found", { status: 404 });
     }) as typeof fetch;
     return { fetchFn, requests, expire: () => (expireNext = true) };
@@ -100,6 +121,14 @@ describe("HomebridgeClient", () => {
     await client.setTargetTemperature("abc123", 21.5);
     expect(hb.requests.map((r) => `${r.method} ${r.path}`)).toEqual(["POST /api/auth/login", "GET /api/accessories", "PUT /api/accessories/abc123"]);
     expect(hb.requests[2]).toMatchObject({ auth: "Bearer token1", body: { characteristicType: "TargetTemperature", value: 21.5 } });
+  });
+
+  it("reads occupancy and turns a switch off", async () => {
+    const hb = fakeHomebridge();
+    const client = new HomebridgeClient({ url: "http://hb:8581", username: "admin", password: "secret" }, hb.fetchFn);
+    expect((await client.status()).occupancy).toBe("OCCUPIED");
+    await client.setSwitch("eco1", false);
+    expect(hb.requests.at(-1)).toMatchObject({ method: "PUT", path: "/api/accessories/eco1", body: { characteristicType: "On", value: false } });
   });
 
   it("logs in again once when the token has expired", async () => {

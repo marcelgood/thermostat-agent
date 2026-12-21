@@ -5,6 +5,7 @@
  *
  * A tick reads the thermostat, decides whether to act at all (gate), reads the weather, gets an
  * offset from Claude (or reuses the last one), makes it safe (guard), and writes it (apply).
+ * When somebody is home but the Nest is in Eco, the tick turns Eco off instead (exitEco).
  * The rules live in policy.ts and schedule.ts; this file wires them together and keeps the
  * state that has to survive from one tick to the next.
  */
@@ -34,6 +35,8 @@ export interface ThermostatStatus {
   connectivity: string;
   mode: string;
   eco: string;
+  /** OCCUPIED, UNOCCUPIED or UNKNOWN, from the occupancy switch in Homebridge. */
+  occupancy: string;
   heatSetpointCelsius: number | null;
   ambientCelsius: number | null;
   humidityPercent: number | null;
@@ -82,6 +85,10 @@ export interface Tick {
   guard?: GuardResult;
   /** What was written, or in a dry run what would have been. */
   applied?: { celsius: number; dryRun: boolean };
+  /** Set by the gate when this tick should turn Eco off rather than adjust the setpoint. */
+  exitEco?: boolean;
+  /** Set when exitEco ran: Eco was turned off (or in a dry run, would have been). */
+  ecoTurnedOff?: { dryRun: boolean };
 }
 
 /** A state field that keeps the last value written to it (no merging), starting at `initial`. */
@@ -126,6 +133,7 @@ export interface GraphDeps {
  * Builds the graph for one tick:
  *
  * readThermostat → gate ─(paused)→ END
+ *                       ├─(home, Eco on)→ exitEco → END
  *                       └→ readWeather ─(unchanged)→ reuse ─┐
  *                                      └→ decide ───────────┴→ guard ─(keep)→ END
  *                                                                    └→ apply → END
@@ -143,7 +151,8 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
 
   /**
    * Decides whether this tick may change anything (see gate() in policy.ts), and keeps track of
-   * manual changes. When it pauses, the conditional edge after it ends the tick.
+   * manual changes. When it pauses, the conditional edge after it ends the tick, or goes to
+   * exitEco.
    */
   const checkGate = (s: GraphState) => {
     const status = s.tick.status!;
@@ -155,7 +164,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
       // adjustment after a pause isn't mistaken for a manual change. (Not during a hold: that
       // reference was set when the hold started.)
       if (current !== null && !s.holdUntil) update.lastAgentSetpoint = current;
-      return { ...update, tick: { ...s.tick, paused: result.reason } };
+      return { ...update, tick: { ...s.tick, paused: result.reason, ...(result.exitEco && { exitEco: true }) } };
     }
     if (s.holdUntil) update.holdUntil = null; // gate() let us through, so the hold has run out
     if (current !== null && isManualOverride(current, s.lastAgentSetpoint, config.baselineCelsius)) {
@@ -231,9 +240,21 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
   });
 
   /**
-   * Writes the target through the MCP server: the only place anything is written. In a dry run
-   * it only records what it would have set, and leaves lastAgentSetpoint alone, because the
-   * thermostat didn't change.
+   * Turns Eco off through the MCP server, when somebody is home (see gate()). The Nest then
+   * goes back to a setpoint of its own choosing, so the reference is cleared: the next tick adopts
+   * that setpoint, as on a first run, rather than taking it for a manual change. The tick ends
+   * here; the next one adjusts the setpoint. In a dry run it only records what it would have done.
+   */
+  const exitEco = async (s: GraphState) => {
+    if (config.dryRun) return { tick: { ...s.tick, ecoTurnedOff: { dryRun: true } } };
+    await tools.call("exit_eco_mode");
+    return { lastAgentSetpoint: null, tick: { ...s.tick, ecoTurnedOff: { dryRun: false } } };
+  };
+
+  /**
+   * Writes the target through the MCP server: with exitEco, the only places anything is written.
+   * In a dry run it only records what it would have set, and leaves lastAgentSetpoint alone,
+   * because the thermostat didn't change.
    */
   const apply = async (s: GraphState) => {
     const target = s.tick.guard!.targetCelsius;
@@ -254,10 +275,13 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
     .addNode("decide", decideNode)
     .addNode("guard", guardNode)
     .addNode("apply", apply)
+    .addNode("exitEco", exitEco)
     .addEdge(START, "readThermostat")
     .addEdge("readThermostat", "gate")
-    // Paused (off, Eco, schedule, hold, manual change): end the tick here.
-    .addConditionalEdges("gate", (s) => (s.tick.paused ? END : "readWeather"), ["readWeather", END])
+    // Paused (nobody home, off, Eco, schedule, hold, manual change): end the tick here, unless
+    // somebody is home and Eco is to be turned off.
+    .addConditionalEdges("gate", (s) => (s.tick.exitEco ? "exitEco" : s.tick.paused ? END : "readWeather"), ["exitEco", "readWeather", END])
+    .addEdge("exitEco", END)
     .addConditionalEdges("readWeather", reuseOrDecide, { reuse: "reuse", decide: "decide" })
     .addEdge("reuse", "guard")
     .addEdge("decide", "guard")

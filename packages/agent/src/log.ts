@@ -15,6 +15,10 @@ export function summary(s: GraphState, outcome: string): string {
   switch (outcome) {
     case "paused":
       return `paused: ${t.paused}`;
+    case "eco-off":
+      return "turned Eco off: somebody is home";
+    case "would-turn-eco-off":
+      return "would turn Eco off: somebody is home (dry run)";
     case "set":
       return `set ${current} → ${t.applied!.celsius} °C${offset}`;
     case "would-set":
@@ -27,9 +31,13 @@ export function summary(s: GraphState, outcome: string): string {
 /** One JSON line per tick: what the agent saw, decided and did. */
 export function tickRecord(s: GraphState): Record<string, unknown> {
   const t = s.tick;
-  // paused: the gate stopped the tick; set / would-set: apply ran (live / dry run);
-  // kept: the guard decided not to change anything.
-  const outcome = t.paused
+  // eco-off / would-turn-eco-off: exitEco ran (live / dry run); paused: the gate stopped the
+  // tick; set / would-set: apply ran (live / dry run); kept: the guard decided not to change anything.
+  const outcome = t.ecoTurnedOff
+    ? t.ecoTurnedOff.dryRun
+      ? "would-turn-eco-off"
+      : "eco-off"
+    : t.paused
     ? "paused"
     : t.applied
       ? t.applied.dryRun
@@ -45,6 +53,7 @@ export function tickRecord(s: GraphState): Record<string, unknown> {
     thermostat: t.status && {
       mode: t.status.mode,
       eco: t.status.eco,
+      occupancy: t.status.occupancy,
       currentSetpoint: t.status.heatSetpointCelsius,
       indoor: t.status.ambientCelsius,
       humidity: t.status.humidityPercent,

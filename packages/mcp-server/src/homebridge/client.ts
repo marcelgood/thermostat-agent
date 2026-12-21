@@ -6,7 +6,8 @@
  * How it works: log in with a UI user to get a token; GET /api/accessories lists every HomeKit
  * service Homebridge exposes, with its current characteristic values (TargetTemperature, ...);
  * PUT /api/accessories/{uniqueId} sets one characteristic. homebridge-nest shows the thermostat
- * as a "Thermostat" service and Eco mode as a separate "Switch".
+ * as a "Thermostat" service and Eco mode as a separate "Switch". Whether anybody is home comes
+ * from another Switch ("Home Occupied" by default, e.g. a homebridge-dummy switch).
  *
  * The functions that turn the accessory list into a thermostat status are exported on their
  * own, so they can be tested without a Homebridge (homebridge.test.ts).
@@ -27,7 +28,12 @@ export interface HomebridgeSettings {
   thermostatName?: string;
   /** The Eco switch's name, if it can't be found next to the thermostat. */
   ecoSwitchName?: string;
+  /** The switch that is on while somebody is home; DEFAULT_OCCUPANCY_SWITCH if not set. */
+  occupancySwitchName?: string;
 }
+
+/** The occupancy switch's name when HOMEBRIDGE_OCCUPANCY_SWITCH_NAME isn't set. */
+export const DEFAULT_OCCUPANCY_SWITCH = "Home Occupied";
 
 /** The HOMEBRIDGE_* environment variables (see .env.example). Empty values count as unset. */
 export function readHomebridgeSettings(env: NodeJS.ProcessEnv = process.env): HomebridgeSettings {
@@ -38,6 +44,7 @@ export function readHomebridgeSettings(env: NodeJS.ProcessEnv = process.env): Ho
     password: env.HOMEBRIDGE_PASSWORD || undefined,
     thermostatName: env.HOMEBRIDGE_THERMOSTAT_NAME || undefined,
     ecoSwitchName: env.HOMEBRIDGE_ECO_SWITCH_NAME || undefined,
+    occupancySwitchName: env.HOMEBRIDGE_OCCUPANCY_SWITCH_NAME || undefined,
   };
 }
 
@@ -104,11 +111,42 @@ export function findEcoSwitch(services: HbService[], thermostat: HbService, sett
 }
 
 /**
+ * The occupancy switch: the Switch with the configured name. Only a Switch counts: other
+ * accessories can share the name (homebridge-nest's own Home/Away occupancy sensor may be called
+ * "Home Occupied" too, and is slower). undefined if there is none; occupancy is then UNKNOWN.
+ */
+export function findOccupancySwitch(services: HbService[], settings: HomebridgeSettings): HbService | undefined {
+  const name = occupancySwitchName(settings);
+  const named = services.filter((s) => s.type === "Switch" && s.serviceName === name);
+  if (named.length > 1) {
+    throw new Error(`Several switches named "${name}" in Homebridge; rename one, or set HOMEBRIDGE_OCCUPANCY_SWITCH_NAME.`);
+  }
+  return named[0];
+}
+
+/** The occupancy switch's name: the configured one, or DEFAULT_OCCUPANCY_SWITCH. */
+export function occupancySwitchName(settings: HomebridgeSettings): string {
+  return settings.occupancySwitchName ?? DEFAULT_OCCUPANCY_SWITCH;
+}
+
+/** A HomeKit On value: Homebridge reports true/false or 1/0. */
+function isOn(s: HbService): boolean {
+  return s.values.On === true || s.values.On === 1;
+}
+
+/** The services the status is made from. */
+export interface HomeServices {
+  thermostat: HbService;
+  eco: HbService | undefined;
+  occupancy: HbService | undefined;
+}
+
+/**
  * Turns the HomeKit services into the thermostat status the MCP tools report. In heat-cool mode
  * the heat setpoint is the lower end of the range. Homebridge only reports connectivity if the
  * accessory has a StatusFault characteristic; without one it is UNKNOWN.
  */
-export function toStatus(thermostat: HbService, eco: HbService | undefined, now = new Date()): ThermostatStatus {
+export function toStatus({ thermostat, eco, occupancy }: HomeServices, now = new Date()): ThermostatStatus {
   const v = thermostat.values;
   const mode = MODES[Number(v.TargetHeatingCoolingState)] ?? "OFF";
   const target = num(v.TargetTemperature);
@@ -120,7 +158,8 @@ export function toStatus(thermostat: HbService, eco: HbService | undefined, now 
     displayName: thermostat.serviceName || null,
     connectivity: fault === 1 ? "OFFLINE" : fault === 0 ? "ONLINE" : "UNKNOWN",
     mode,
-    eco: eco ? (eco.values.On === true || eco.values.On === 1 ? "MANUAL_ECO" : "OFF") : "UNKNOWN",
+    eco: eco ? (isOn(eco) ? "MANUAL_ECO" : "OFF") : "UNKNOWN",
+    occupancy: occupancy ? (isOn(occupancy) ? "OCCUPIED" : "UNOCCUPIED") : "UNKNOWN",
     heatSetpointCelsius: mode === "HEATCOOL" ? heatThreshold : mode === "HEAT" ? target : null,
     coolSetpointCelsius: mode === "HEATCOOL" ? coolThreshold : mode === "COOL" ? target : null,
     ambientCelsius: num(v.CurrentTemperature),
@@ -231,16 +270,19 @@ export class HomebridgeClient {
     return this.request<HbService[]>("/api/accessories");
   }
 
-  /** The thermostat service and its Eco switch (if found), read fresh from Homebridge. */
-  async thermostat(): Promise<{ thermostat: HbService; eco: HbService | undefined }> {
+  /** The thermostat, its Eco switch and the occupancy switch (if found), read fresh from Homebridge. */
+  async home(): Promise<HomeServices> {
     const services = await this.accessories();
     const thermostat = findThermostat(services, this.settings);
-    return { thermostat, eco: findEcoSwitch(services, thermostat, this.settings) };
+    return {
+      thermostat,
+      eco: findEcoSwitch(services, thermostat, this.settings),
+      occupancy: findOccupancySwitch(services, this.settings),
+    };
   }
 
   async status(): Promise<ThermostatStatus> {
-    const { thermostat, eco } = await this.thermostat();
-    return toStatus(thermostat, eco);
+    return toStatus(await this.home());
   }
 
   /** Sets the thermostat's target temperature; homebridge-nest passes it on to the Nest. */
@@ -248,6 +290,14 @@ export class HomebridgeClient {
     await this.request(`/api/accessories/${encodeURIComponent(uniqueId)}`, {
       method: "PUT",
       body: { characteristicType: "TargetTemperature", value: celsius },
+    });
+  }
+
+  /** Turns a switch on or off; for the Eco switch, homebridge-nest passes it on to the Nest. */
+  async setSwitch(uniqueId: string, on: boolean): Promise<void> {
+    await this.request(`/api/accessories/${encodeURIComponent(uniqueId)}`, {
+      method: "PUT",
+      body: { characteristicType: "On", value: on },
     });
   }
 }

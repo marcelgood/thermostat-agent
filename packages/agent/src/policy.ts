@@ -41,17 +41,27 @@ export interface ThermostatView {
   connectivity: string;
   mode: string;
   eco: string;
+  occupancy: string;
   heatSetpointCelsius: number | null;
 }
 
-export type GateResult = { paused: false } | { paused: true; reason: string };
+/** paused: don't adjust the setpoint this tick. exitEco: turn Eco off instead (see gate()). */
+export type GateResult = { paused: false } | { paused: true; reason: string; exitEco?: true };
 
 /**
- * Whether this tick may adjust the thermostat. It pauses if any one of these holds: the
- * thermostat is offline, off, in Eco or not in HEAT mode; it has no heat setpoint; the time is
- * outside the schedule; or a manual change is being held. The reason is logged.
+ * Whether this tick may adjust the thermostat. It pauses if any one of these holds: nobody is
+ * home (the occupancy switch is off); the thermostat is offline, off or not in HEAT mode; it has
+ * no heat setpoint; the time is outside the schedule; or a manual change is being held. The
+ * reason is logged.
  *
- * An unknown Eco state (no Eco switch found) doesn't pause.
+ * Eco is handled on its own. The Nest goes into Eco when it hasn't sensed motion for a while,
+ * so it can do that while somebody is home but hasn't walked past it, and it notices people
+ * coming back later than the occupancy switch does. So whenever the occupancy switch says
+ * somebody is home and the Nest is in Eco, the result asks for Eco to be turned off (`exitEco`).
+ * Within the schedule only, like everything else.
+ *
+ * An unknown occupancy (no occupancy switch found) doesn't pause by itself, but then nothing says
+ * the Nest is wrong about Eco: the agent leaves it on and pauses.
  */
 export function gate(
   status: ThermostatView,
@@ -60,12 +70,19 @@ export function gate(
   timeZone: string,
   holdUntil: string | null,
 ): GateResult {
+  const inSchedule = isWithinSchedule(now, cfg.schedule, timeZone);
   if (status.connectivity === "OFFLINE") return { paused: true, reason: "thermostat offline" };
+  if (status.occupancy === "UNOCCUPIED") return { paused: true, reason: "nobody is home" };
+  // Before the mode checks: in Eco the Nest may report its mode differently.
+  if (status.eco === "MANUAL_ECO") {
+    if (!inSchedule) return { paused: true, reason: "outside the schedule" };
+    if (status.occupancy === "OCCUPIED") return { paused: true, exitEco: true, reason: "somebody is home: turning Eco off" };
+    return { paused: true, reason: "thermostat is in Eco mode (occupancy unknown, so left on)" };
+  }
   if (status.mode === "OFF") return { paused: true, reason: "thermostat is off" };
-  if (status.eco === "MANUAL_ECO") return { paused: true, reason: "thermostat is in Eco mode" };
   if (status.mode !== "HEAT") return { paused: true, reason: `thermostat is in ${status.mode} mode (only HEAT is handled)` };
   if (status.heatSetpointCelsius === null) return { paused: true, reason: "thermostat reports no heat setpoint" };
-  if (!isWithinSchedule(now, cfg.schedule, timeZone)) return { paused: true, reason: "outside the schedule" };
+  if (!inSchedule) return { paused: true, reason: "outside the schedule" };
   if (holdUntil && now < new Date(holdUntil)) return { paused: true, reason: `manual change, holding until ${holdUntil}` };
   return { paused: false };
 }

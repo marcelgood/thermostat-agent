@@ -5,7 +5,7 @@
  *
  * Those tools are used in two ways:
  * - the graph's own nodes call them directly through a ToolPort (read the thermostat, read the
- *   weather, set the setpoint);
+ *   weather, set the setpoint, turn Eco off);
  * - the model gets the read-only ones (readTools()) to look things up while it decides.
  */
 import { MCPAdapter } from "@langchain/mcp-adapters";
@@ -23,8 +23,8 @@ export interface ToolPort {
   readTools(): StructuredToolInterface[];
 }
 
-/** Tools that change the thermostat. Only the graph's apply node calls these, never the model. */
-export const WRITE_TOOLS = new Set(["set_heat_setpoint"]);
+/** Tools that change the thermostat. Only the graph's apply and exitEco nodes call these, never the model. */
+export const WRITE_TOOLS = new Set(["set_heat_setpoint", "exit_eco_mode"]);
 /** Tools the model may call while deciding. (resolve_location is only needed once, at startup.) */
 const MODEL_TOOLS = new Set(["get_current_weather", "get_weather_forecast", "get_thermostat_status"]);
 
