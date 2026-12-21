@@ -1,10 +1,19 @@
+/**
+ * The agent's settings: config/config.json, checked with zod. Every setting except the address
+ * has a default; README.md has a table describing each one. Secrets don't go here: they come
+ * from .env (environment variables).
+ */
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 
+/** A local time of day, "HH:MM" in 24-hour format. "24:00" is allowed as the end of the day. */
 const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Use "HH:MM" (24-hour), e.g. "08:00"');
+
+/** A time window when the agent may adjust the thermostat. See schedule.ts for how it's read. */
 export const WindowSchema = z.object({ start: Time, end: Time });
 export type Window = z.infer<typeof WindowSchema>;
 
+/** Weekday names as used in schedule overrides, Sunday first. schedule.ts relies on the order to find yesterday. */
 export const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
@@ -16,6 +25,10 @@ export const ScheduleSchema = z.object({
 });
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
+/**
+ * The home's address, geocoded once by the MCP server's resolve_location tool. Postal code and
+ * country are enough; a street makes it more precise.
+ */
 export const AddressSchema = z.object({
   street: z.string().optional(),
   city: z.string().optional(),
@@ -31,19 +44,30 @@ export const ConfigSchema = z
     locationOverride: z
       .object({ latitude: z.number(), longitude: z.number(), timezone: z.string() })
       .optional(),
+    /** The comfortable setpoint on a calm, dry day; the agent's offsets are relative to it. */
     baselineCelsius: z.number().default(20.5),
+    /** The furthest the agent moves the setpoint from the baseline, either way. */
     maxOffsetCelsius: z.number().positive().default(1.5),
+    /** Hard limits for any setpoint the agent writes. */
     minCelsius: z.number().default(18),
     maxCelsius: z.number().default(22.5),
+    /** When the agent may adjust the thermostat, in the home's local time. */
     schedule: ScheduleSchema.default({ default: [{ start: "08:00", end: "23:45" }], overrides: {} }),
+    /** How often a tick runs. */
     intervalMinutes: z.number().int().min(5).max(120).default(20),
+    /** The shortest time between two setpoint changes. */
     minChangeIntervalMinutes: z.number().int().min(0).default(40),
+    /** How long a manual change is left alone. */
     manualOverrideHoldMinutes: z.number().int().min(0).default(180),
     /** Ask the model again after this long even if the weather hasn't changed. */
     maxDecisionAgeMinutes: z.number().int().min(0).default(120),
+    /** How many hours of forecast each decision gets. */
     forecastHours: z.number().int().min(1).max(12).default(3),
+    /** Log what the agent would do, without changing the thermostat. --live / --dry-run override it. */
     dryRun: z.boolean().default(true),
+    /** The Claude model that makes the decisions. */
     model: z.string().default("claude-opus-5-5"),
+    /** How much the model thinks; "low" is enough for this small, repeated decision. */
     effort: z.enum(["low", "medium", "high", "xhigh", "max"]).default("low"),
   })
   .refine((c) => c.minCelsius <= c.baselineCelsius && c.baselineCelsius <= c.maxCelsius, {
@@ -51,6 +75,7 @@ export const ConfigSchema = z
   });
 export type Config = z.infer<typeof ConfigSchema>;
 
+/** Reads and checks the config file; the error names the file and the setting that's wrong. */
 export function loadConfig(file: string): Config {
   let raw: unknown;
   try {

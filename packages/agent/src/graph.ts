@@ -1,3 +1,13 @@
+/**
+ * The agent's workflow: one "tick" (run every intervalMinutes by index.ts) as a LangGraph
+ * StateGraph. Each node is a small step; the edges between them, including the decisions to
+ * stop early, are LangGraph's, so there is no hand-written control loop.
+ *
+ * A tick reads the thermostat, decides whether to act at all (gate), reads the weather, gets an
+ * offset from Claude (or reuses the last one), makes it safe (guard), and writes it (apply).
+ * The rules live in policy.ts and schedule.ts; this file wires them together and keeps the
+ * state that has to survive from one tick to the next.
+ */
 import { Annotation, END, START, StateGraph, type BaseCheckpointSaver } from "@langchain/langgraph";
 import type { Config } from "./config.js";
 import type { Decider, Decision } from "./decider.js";
@@ -5,6 +15,7 @@ import { gate, guard, inputsKey, isManualOverride, type GuardResult } from "./po
 import { localTime } from "./schedule.js";
 import type { ToolPort } from "./tools.js";
 
+/** The home's coordinates and IANA timezone, resolved from the configured address at startup. */
 export interface Location {
   latitude: number;
   longitude: number;
@@ -12,7 +23,11 @@ export interface Location {
   displayName: string;
 }
 
-/** What get_thermostat_status returns (the MCP server's ThermostatStatus). */
+/**
+ * What get_thermostat_status returns (the MCP server's ThermostatStatus). Declared again here,
+ * with only the fields the agent reads, because the agent and server are separate packages that
+ * only share the MCP tool contract.
+ */
 export interface ThermostatStatus {
   deviceId: string;
   displayName: string | null;
@@ -25,6 +40,7 @@ export interface ThermostatStatus {
   hvacStatus: string | null;
 }
 
+/** What get_current_weather returns; the named fields are the ones the agent itself uses. */
 export interface CurrentWeather {
   temperatureCelsius: number;
   apparentTemperatureCelsius: number;
@@ -37,63 +53,98 @@ export interface CurrentWeather {
   [k: string]: unknown;
 }
 
+/** A decision from the model, with when it was made and the inputs it was made for. */
 export interface StoredDecision extends Decision {
   at: string;
+  /** inputsKey() of the readings at the time; a later tick with the same key can reuse it. */
   inputsKey: string;
 }
 
-/** One tick's working data and outcome; replaced at the start of every tick. */
+/**
+ * One tick's working data and outcome. runTick() passes a fresh one in every time, so nothing
+ * from the previous tick leaks into this one. Each node adds its part; index.ts logs the result.
+ */
 export interface Tick {
+  /** The tick's time, as an ISO string. All nodes use this instead of the clock, so tests can set it. */
   now: string;
+  /** e.g. "Sun 22:05", in the home's timezone. */
   localTime?: string;
   status?: ThermostatStatus;
+  /** Why the tick stopped without changing anything (off, Eco, schedule, hold, manual change). */
   paused?: string;
+  /** Set on the tick that noticed a manual change and started a hold. */
   manualOverride?: boolean;
   weather?: CurrentWeather;
   forecast?: unknown;
   decision?: StoredDecision;
+  /** True when the last decision was reused instead of asking the model. */
   decisionReused?: boolean;
   guard?: GuardResult;
+  /** What was written, or in a dry run what would have been. */
   applied?: { celsius: number; dryRun: boolean };
 }
 
+/** A state field that keeps the last value written to it (no merging), starting at `initial`. */
 const last = <T>(initial: T) => Annotation<T>({ reducer: (_prev, next) => next, default: () => initial });
 
+/**
+ * The graph's state. The checkpointer saves it after every step under one fixed thread id, so
+ * the fields above `tick` carry over from tick to tick, and across restarts.
+ */
 export const State = Annotation.Root({
   // Kept across ticks by the checkpointer.
-  /** The setpoint the agent last set, or adopted from the thermostat. */
+  /**
+   * The setpoint the agent last set, or adopted from the thermostat (on the first run, while
+   * paused, or after a manual change). Comparing it with the current setpoint is how manual
+   * changes are noticed.
+   */
   lastAgentSetpoint: last<number | null>(null),
+  /** When the agent last changed the setpoint; the guard's rate limit counts from here. */
   lastChangeAt: last<string | null>(null),
+  /** While set and in the future, a manual change is being left alone. */
   holdUntil: last<string | null>(null),
+  /** The model's last answer, for reuse while the weather hasn't changed. */
   lastDecision: last<StoredDecision | null>(null),
   // This tick only.
   tick: last<Tick>({ now: new Date(0).toISOString() }),
 });
 export type GraphState = typeof State.State;
 
+/** Everything the graph needs from outside; tests pass fakes for tools and decide. */
 export interface GraphDeps {
   config: Config;
   location: Location;
+  /** The MCP tools (thermostat, weather). */
   tools: ToolPort;
+  /** Asks the model for an offset (decider.ts). */
   decide: Decider;
+  /** Where state is saved between ticks. index.ts uses SQLite; tests use memory. */
   checkpointer?: BaseCheckpointSaver;
 }
 
 /**
- * One tick, as a LangGraph StateGraph:
+ * Builds the graph for one tick:
+ *
  * readThermostat → gate ─(paused)→ END
- *                       └→ readWeather ─(unchanged)→ guard
- *                                      └→ decide → guard ─(keep)→ END
- *                                                       └→ apply → END
+ *                       └→ readWeather ─(unchanged)→ reuse ─┐
+ *                                      └→ decide ───────────┴→ guard ─(keep)→ END
+ *                                                                    └→ apply → END
+ *
+ * Each node gets the whole state and returns only the fields it changes.
  */
 export function buildGraph({ config, location, tools, decide, checkpointer }: GraphDeps) {
   const now = (s: GraphState) => new Date(s.tick.now);
 
+  /** Reads the thermostat through the MCP server. */
   const readThermostat = async (s: GraphState) => {
     const status = await tools.call<ThermostatStatus>("get_thermostat_status");
     return { tick: { ...s.tick, status, localTime: localTime(now(s), location.timezone).label } };
   };
 
+  /**
+   * Decides whether this tick may change anything (see gate() in policy.ts), and keeps track of
+   * manual changes. When it pauses, the conditional edge after it ends the tick.
+   */
   const checkGate = (s: GraphState) => {
     const status = s.tick.status!;
     const current = status.heatSetpointCelsius;
@@ -101,12 +152,14 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
     const update: Partial<GraphState> = {};
     if (result.paused) {
       // While paused, whatever the thermostat is set to becomes the reference, so the first
-      // adjustment after a pause isn't mistaken for a manual change.
+      // adjustment after a pause isn't mistaken for a manual change. (Not during a hold: that
+      // reference was set when the hold started.)
       if (current !== null && !s.holdUntil) update.lastAgentSetpoint = current;
       return { ...update, tick: { ...s.tick, paused: result.reason } };
     }
-    if (s.holdUntil) update.holdUntil = null; // the hold has run out
+    if (s.holdUntil) update.holdUntil = null; // gate() let us through, so the hold has run out
     if (current !== null && isManualOverride(current, s.lastAgentSetpoint, config.baselineCelsius)) {
+      // Someone changed the setpoint: start a hold and stop this tick.
       const until = new Date(now(s).getTime() + config.manualOverrideHoldMinutes * 60_000).toISOString();
       return {
         lastAgentSetpoint: current, // adopt it: once the hold ends, this is no longer "a change"
@@ -114,10 +167,12 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
         tick: { ...s.tick, manualOverride: true, paused: `manual change to ${current} °C, holding until ${until}` },
       };
     }
+    // First run: nothing to compare with yet, so the current setpoint becomes the reference.
     if (s.lastAgentSetpoint === null && current !== null) update.lastAgentSetpoint = current;
     return update;
   };
 
+  /** Reads the current weather and the next few hours' forecast for the home. */
   const readWeather = async (s: GraphState) => {
     const coords = { latitude: location.latitude, longitude: location.longitude };
     const [weather, forecast] = await Promise.all([
@@ -127,6 +182,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
     return { tick: { ...s.tick, weather, forecast } };
   };
 
+  /** The coarse fingerprint of this tick's readings (see inputsKey() in policy.ts). */
   const key = (s: GraphState) =>
     inputsKey({
       weather: s.tick.weather!,
@@ -134,7 +190,10 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
       indoorHumidityPercent: s.tick.status!.humidityPercent,
     });
 
-  /** Reuse the last decision when nothing it depends on has changed and it isn't too old. */
+  /**
+   * Routing after readWeather: reuse the last decision when nothing it depends on has changed
+   * and it isn't too old; otherwise ask the model. This keeps model calls (and cost) down.
+   */
   const reuseOrDecide = (s: GraphState) => {
     const d = s.lastDecision;
     if (!d) return "decide";
@@ -142,8 +201,10 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
     return d.inputsKey === key(s) && ageMinutes < config.maxDecisionAgeMinutes ? "reuse" : "decide";
   };
 
+  /** Uses the last decision for this tick. */
   const reuse = (s: GraphState) => ({ tick: { ...s.tick, decision: s.lastDecision!, decisionReused: true } });
 
+  /** Asks the model for an offset, giving it everything read so far, and remembers the answer. */
   const decideNode = async (s: GraphState) => {
     const decision = await decide({
       localTime: s.tick.localTime!,
@@ -158,6 +219,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
     return { lastDecision: stored, tick: { ...s.tick, decision: stored, decisionReused: false } };
   };
 
+  /** Turns the offset into a safe target and decides whether to write it (see guard() in policy.ts). */
   const guardNode = (s: GraphState) => ({
     tick: {
       ...s.tick,
@@ -168,6 +230,11 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
     },
   });
 
+  /**
+   * Writes the target through the MCP server: the only place anything is written. In a dry run
+   * it only records what it would have set, and leaves lastAgentSetpoint alone, because the
+   * thermostat didn't change.
+   */
   const apply = async (s: GraphState) => {
     const target = s.tick.guard!.targetCelsius;
     if (config.dryRun) return { tick: { ...s.tick, applied: { celsius: target, dryRun: true } } };
@@ -189,10 +256,12 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
     .addNode("apply", apply)
     .addEdge(START, "readThermostat")
     .addEdge("readThermostat", "gate")
+    // Paused (off, Eco, schedule, hold, manual change): end the tick here.
     .addConditionalEdges("gate", (s) => (s.tick.paused ? END : "readWeather"), ["readWeather", END])
     .addConditionalEdges("readWeather", reuseOrDecide, { reuse: "reuse", decide: "decide" })
     .addEdge("reuse", "guard")
     .addEdge("decide", "guard")
+    // "keep" (too small a change, or too soon after the last one): end without writing.
     .addConditionalEdges("guard", (s) => (s.tick.guard!.action === "set" ? "apply" : END), ["apply", END])
     .addEdge("apply", END)
     .compile({ checkpointer });
@@ -200,9 +269,16 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
 
 export type TickGraph = ReturnType<typeof buildGraph>;
 
+/**
+ * Every tick runs on the same checkpointer thread; that's what carries lastAgentSetpoint,
+ * holdUntil and lastDecision from one tick to the next.
+ */
 export const THREAD = { configurable: { thread_id: "thermostat" } };
 
-/** Runs one tick and returns its outcome. */
+/**
+ * Runs one tick and returns the resulting state. Passing a new `tick` resets the per-tick data;
+ * the fields kept across ticks come from the checkpointer.
+ */
 export async function runTick(graph: TickGraph, at = new Date()): Promise<GraphState> {
   return (await graph.invoke({ tick: { now: at.toISOString() } }, THREAD)) as GraphState;
 }

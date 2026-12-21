@@ -1,5 +1,13 @@
+/**
+ * The model's instructions: the comfort rules it applies to the readings. This is the place to
+ * tune how the agent reacts to wind, rain and sun; the decision log shows the effect.
+ *
+ * The limits stated here (maximum offset, 0.5 steps) are for the model's benefit only:
+ * guard() in policy.ts enforces them whatever the model answers.
+ */
 import type { Config } from "./config.js";
 
+/** Builds the system prompt; the baseline and maximum offset come from the config. */
 export function systemPrompt(cfg: Config): string {
   return `You decide the heating setpoint for a home with a Nest thermostat.
 

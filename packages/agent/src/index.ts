@@ -1,8 +1,14 @@
 /**
- * The smart thermostat agent.
+ * The smart thermostat agent's entry point (npm start, npm run once, the Docker container).
+ *
  *   node dist/index.js            run on a schedule (every intervalMinutes)
  *   node dist/index.js --once     run a single tick and exit
  *   --dry-run / --live            override the config's dryRun for this run
+ *
+ * Startup: read .env and config/config.json, start the MCP server, find the home's location,
+ * build the tick graph (graph.ts) with Claude as the decider and SQLite as the checkpointer.
+ * Then it runs one tick straight away and the rest on a cron schedule. Each tick's outcome is
+ * logged as one JSON line (log.ts).
  */
 import { mkdirSync } from "node:fs";
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
@@ -14,11 +20,19 @@ import { tickRecord, writeLog } from "./log.js";
 import { checkpointFile, configFile, dataDir, decisionLogFile, loadEnv } from "./paths.js";
 import { connectMcp, type ToolPort } from "./tools.js";
 
+/**
+ * The home's coordinates and timezone: from locationOverride if set, otherwise by geocoding the
+ * address through the MCP server (cached there, so this only goes online when the address changes).
+ */
 async function resolveLocation(cfg: Config, tools: ToolPort): Promise<Location> {
   if (cfg.locationOverride) return { ...cfg.locationOverride, displayName: "(location from locationOverride)" };
   return tools.call<Location>("resolve_location", cfg.address);
 }
 
+/**
+ * Runs one tick and logs its outcome. A failing tick (Homebridge unreachable, an API error) is
+ * logged and otherwise ignored: the thermostat stays as it is and the next tick tries again.
+ */
 async function tick(graph: TickGraph): Promise<void> {
   try {
     writeLog(decisionLogFile, tickRecord(await runTick(graph)));
@@ -37,6 +51,7 @@ async function main(): Promise<void> {
 
   const mcp = await connectMcp();
   const location = await resolveLocation(config, mcp.port);
+  // Status lines go to stderr; stdout carries only the JSON tick records.
   console.error(`Location: ${location.displayName} (${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}), ${location.timezone}`);
   console.error(`Mode: ${config.dryRun ? "dry run (no changes)" : "live"}, model ${config.model}, every ${config.intervalMinutes} min`);
 
@@ -50,8 +65,11 @@ async function main(): Promise<void> {
     return;
   }
 
+  // A first tick now, then on the clock: every intervalMinutes from the top of the hour
+  // (:00, :20, :40 for 20). noOverlap skips a tick if the previous one is still running.
   await tick(graph);
   const task = cron.schedule(`*/${config.intervalMinutes} * * * *`, () => tick(graph), { noOverlap: true, name: "thermostat-tick" });
+  // Stop cleanly on Ctrl-C and on `docker stop`, so the MCP server process ends too.
   const stop = async () => {
     await task.stop();
     await mcp.close();

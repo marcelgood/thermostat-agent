@@ -1,8 +1,13 @@
+/**
+ * The decision log: one JSON line per tick, to stdout (so `docker compose logs` shows it) and to
+ * data/decisions.log. It records what the agent saw, what the model proposed, what the guard
+ * made of it and what was written: enough to judge and tune the agent's behaviour afterwards.
+ */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { GraphState } from "./graph.js";
 
-/** One readable line: what happened this tick. */
+/** One readable line: what happened this tick, e.g. "would set 21 → 21.5 °C (dry run) (offset +1 °C)". */
 export function summary(s: GraphState, outcome: string): string {
   const t = s.tick;
   const current = t.status?.heatSetpointCelsius;
@@ -22,6 +27,8 @@ export function summary(s: GraphState, outcome: string): string {
 /** One JSON line per tick: what the agent saw, decided and did. */
 export function tickRecord(s: GraphState): Record<string, unknown> {
   const t = s.tick;
+  // paused: the gate stopped the tick; set / would-set: apply ran (live / dry run);
+  // kept: the guard decided not to change anything.
   const outcome = t.paused
     ? "paused"
     : t.applied
@@ -65,6 +72,7 @@ export function tickRecord(s: GraphState): Record<string, unknown> {
   };
 }
 
+/** Prints the record as one JSON line and appends it to `file`. */
 export function writeLog(file: string, record: Record<string, unknown>): void {
   const line = JSON.stringify(record);
   console.log(line);

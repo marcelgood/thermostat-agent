@@ -1,12 +1,23 @@
+/**
+ * The AI part: asks Claude how far to move the setpoint from the baseline, given the current
+ * readings. Claude only proposes an offset; guard() in policy.ts decides what is actually set.
+ *
+ * The graph calls a Decider (a plain async function), so tests can use a fake one
+ * (graph.test.ts) and check the real one's requests without calling the API (decider.test.ts).
+ */
 import { ChatAnthropic } from "@langchain/anthropic";
-
-type ChatAnthropicFields = NonNullable<ConstructorParameters<typeof ChatAnthropic>[0]>;
 import { createAgent, providerStrategy } from "langchain";
 import { z } from "zod";
 import type { Config } from "./config.js";
 import { systemPrompt } from "./prompt.js";
 import type { ToolPort } from "./tools.js";
 
+type ChatAnthropicFields = NonNullable<ConstructorParameters<typeof ChatAnthropic>[0]>;
+
+/**
+ * The shape of Claude's answer. It is sent to the API as a JSON schema, so Claude's reply is
+ * guaranteed to match; the descriptions tell it what each field means.
+ */
 export const DecisionSchema = z.object({
   offsetCelsius: z.number().describe("Offset from the baseline setpoint in °C, a multiple of 0.5"),
   reasoning: z.string().describe("One or two sentences explaining the decision"),
@@ -32,12 +43,15 @@ export interface Situation {
   forecast: unknown;
 }
 
+/** Returns the model's decision for a situation. */
 export type Decider = (situation: Situation) => Promise<Decision>;
 
 /**
  * A LangChain agent (createAgent: the model/tool loop is LangChain's) with Claude and the
  * read-only MCP tools. The structured answer uses Claude's native structured outputs
  * (providerStrategy): the default tool strategy forces tool_choice, which Claude Opus 5.5 rejects.
+ *
+ * @param opts.createClient replaces the Anthropic API client; tests use it to capture requests.
  */
 export function claudeDecider(
   cfg: Config,
@@ -48,12 +62,16 @@ export function claudeDecider(
     model: cfg.model,
     ...(opts.createClient ? { createClient: opts.createClient } : {}),
     maxTokens: 16000,
+    // Effort sets how much the model thinks (adaptive thinking is on by default on these models).
+    // No temperature: the current models reject sampling parameters.
     outputConfig: { effort: cfg.effort },
     // On a safety refusal, the API retries on a fallback model it picks by refusal category.
+    // Only these model families support it; others would reject the parameter.
     ...(/^claude-(opus-5|sonnet-5-5|fable-5)/.test(cfg.model)
       ? { betas: ["server-side-fallback-2026-07-01"], invocationKwargs: { fallbacks: "default" } }
       : {}),
   });
+  // Built once and reused for every tick; each invoke() is an independent conversation.
   const agent = createAgent({
     model,
     tools: tools.readTools(),
@@ -72,6 +90,8 @@ export function claudeDecider(
         },
       ],
     });
+    // Parse again rather than trust the type: a malformed answer fails the tick loudly,
+    // and the setpoint stays as it is.
     return DecisionSchema.parse(result.structuredResponse);
   };
 }

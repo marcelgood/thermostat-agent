@@ -2,6 +2,13 @@
 /**
  * MCP server (stdio) for the smart thermostat agent: the Nest thermostat through Homebridge
  * (homebridge-nest), and weather and geocoding through Open-Meteo and Nominatim.
+ *
+ * The agent starts this as a child process (packages/agent/src/tools.ts) and calls its tools;
+ * any other MCP client can use it too. stdout is the MCP channel, so this process must never
+ * print anything else there.
+ *
+ * Every tool returns its result as one JSON text block. A failure comes back as an MCP error
+ * result (isError) with a message saying what to fix, rather than crashing the server.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -13,13 +20,19 @@ import { AddressSchema, resolveLocation } from "./weather/location.js";
 
 loadEnv();
 
-/** Lowest and highest heat setpoint the server accepts, whatever the caller asks for. */
+/**
+ * Lowest and highest heat setpoint the server accepts, whatever the caller asks for. A safety net
+ * of its own, independent of the agent's (narrower) limits, for any client of this server.
+ */
 const MIN_SETPOINT = 15;
 const MAX_SETPOINT = 25;
 
 let homebridgeClient: HomebridgeClient | undefined;
 
-/** Created on first use, so a missing setting shows up as a tool error rather than a crash. */
+/**
+ * The Homebridge client, created on first use, so a missing setting shows up as a tool error
+ * rather than a crash. It lives as long as the server, so its login token is reused across calls.
+ */
 function homebridge(): HomebridgeClient {
   homebridgeClient ??= new HomebridgeClient(readHomebridgeSettings());
   return homebridgeClient;
@@ -27,14 +40,17 @@ function homebridge(): HomebridgeClient {
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
+/** A successful tool result: the value as JSON text. */
 function json(value: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
 
+/** A failed tool result: the caller sees the message. */
 function fail(message: string): ToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
+/** Runs a tool's work and turns its result, or the error it throws, into a tool result. */
 async function run(fn: () => Promise<unknown>): Promise<ToolResult> {
   try {
     return json(await fn());
@@ -45,6 +61,11 @@ async function run(fn: () => Promise<unknown>): Promise<ToolResult> {
 
 const server = new McpServer({ name: "smart-thermostat", version: "0.1.0" });
 
+// The tools. Each has a description for the model (it reads them to choose a tool) and hints
+// for MCP clients: readOnlyHint says whether it changes anything, openWorldHint that it talks
+// to outside systems.
+
+/** The input of the weather tools. */
 const coords = {
   latitude: z.number().min(-90).max(90).describe("Latitude in degrees"),
   longitude: z.number().min(-180).max(180).describe("Longitude in degrees"),
@@ -74,6 +95,8 @@ server.registerTool(
     if (!Number.isFinite(celsius) || celsius < MIN_SETPOINT || celsius > MAX_SETPOINT) {
       return fail(`Refused: ${celsius} °C is outside ${MIN_SETPOINT}–${MAX_SETPOINT} °C.`);
     }
+    // Read the thermostat first and refuse in the states where the agent would pause anyway:
+    // whoever calls this tool, it never changes a thermostat that is off, in Eco or offline.
     return run(async () => {
       const client = homebridge();
       const { thermostat, eco } = await client.thermostat();
@@ -126,4 +149,5 @@ server.registerTool(
   ({ latitude, longitude, hours }) => run(() => forecast(latitude, longitude, hours)),
 );
 
+// Serve over stdin/stdout until the client closes the connection.
 await server.connect(new StdioServerTransport());

@@ -1,3 +1,13 @@
+/**
+ * The agent's rules, as plain functions with no I/O, so they are easy to test (policy.test.ts):
+ *
+ * - gate():             whether a tick may change anything at all;
+ * - isManualOverride(): whether someone changed the setpoint by hand;
+ * - guard():            how the model's proposed offset becomes a safe setpoint;
+ * - inputsKey():        when the readings have changed enough to ask the model again.
+ *
+ * graph.ts calls them from its nodes.
+ */
 import type { Config } from "./config.js";
 import { isWithinSchedule } from "./schedule.js";
 
@@ -6,7 +16,11 @@ export function roundToHalf(celsius: number): number {
   return Math.round(celsius * 2) / 2;
 }
 
-const SAME = 0.25; // closer than this counts as the same setpoint
+/**
+ * Setpoints closer than this count as the same. Half a Nest step: it absorbs rounding in the
+ * reported value (e.g. 21.4999) without hiding a real 0.5 °C change.
+ */
+const SAME = 0.25;
 
 export function sameSetpoint(a: number, b: number): boolean {
   return Math.abs(a - b) < SAME;
@@ -15,12 +29,14 @@ export function sameSetpoint(a: number, b: number): boolean {
 /**
  * A manual change: the setpoint isn't the one the agent last set (or adopted), and it isn't the
  * baseline either. A return to the baseline is taken to be the Nest's own schedule, not a person.
+ * With no reference yet (the first run), nothing counts as a manual change.
  */
 export function isManualOverride(current: number, lastAgentSetpoint: number | null, baseline: number): boolean {
   if (lastAgentSetpoint === null) return false;
   return !sameSetpoint(current, lastAgentSetpoint) && !sameSetpoint(current, baseline);
 }
 
+/** The parts of the thermostat status that gate() looks at. */
 export interface ThermostatView {
   connectivity: string;
   mode: string;
@@ -30,7 +46,13 @@ export interface ThermostatView {
 
 export type GateResult = { paused: false } | { paused: true; reason: string };
 
-/** Pause if any one of these holds: offline, OFF, Eco, not HEAT, outside the schedule, manual-change hold. */
+/**
+ * Whether this tick may adjust the thermostat. It pauses if any one of these holds: the
+ * thermostat is offline, off, in Eco or not in HEAT mode; it has no heat setpoint; the time is
+ * outside the schedule; or a manual change is being held. The reason is logged.
+ *
+ * An unknown Eco state (no Eco switch found) doesn't pause.
+ */
 export function gate(
   status: ThermostatView,
   now: Date,
@@ -49,17 +71,30 @@ export function gate(
 }
 
 export interface GuardInput {
+  /** The model's proposed offset from the baseline, in °C. */
   offsetCelsius: number;
+  /** The thermostat's setpoint right now. */
   currentCelsius: number;
+  /** When the agent last changed the setpoint, if ever. */
   lastChangeAt: string | null;
   now: Date;
 }
 
+/** "set": write targetCelsius. "keep": leave the thermostat as it is; reason says why. */
 export type GuardResult =
   | { action: "set"; targetCelsius: number; reason: string }
   | { action: "keep"; targetCelsius: number; reason: string };
 
-/** Turns the model's offset into a safe setpoint: clamped, rounded, with hysteresis and a rate limit. */
+/**
+ * Turns the model's offset into a safe setpoint. Whatever the model returns, the result:
+ *
+ * 1. is at most ±maxOffsetCelsius from the baseline (a non-number counts as 0);
+ * 2. lies within [minCelsius, maxCelsius];
+ * 3. is rounded to the Nest's 0.5 °C steps.
+ *
+ * It is only written if it differs from the current setpoint by at least 0.5 °C (so the setpoint
+ * doesn't flip back and forth), and if the last change was at least minChangeIntervalMinutes ago.
+ */
 export function guard(
   input: GuardInput,
   cfg: Pick<Config, "baselineCelsius" | "maxOffsetCelsius" | "minCelsius" | "maxCelsius" | "minChangeIntervalMinutes">,
@@ -68,9 +103,11 @@ export function guard(
   const clampedOffset = Math.max(-cfg.maxOffsetCelsius, Math.min(cfg.maxOffsetCelsius, offset));
   const raw = Math.max(cfg.minCelsius, Math.min(cfg.maxCelsius, cfg.baselineCelsius + clampedOffset));
   const target = roundToHalf(raw);
+  // Hysteresis: ignore changes smaller than one Nest step.
   if (Math.abs(target - input.currentCelsius) < 0.5) {
     return { action: "keep", targetCelsius: target, reason: `target ${target} °C is within 0.5 °C of the current ${input.currentCelsius} °C` };
   }
+  // Rate limit: at most one change per minChangeIntervalMinutes.
   if (input.lastChangeAt) {
     const minutesSince = (input.now.getTime() - new Date(input.lastChangeAt).getTime()) / 60_000;
     if (minutesSince < cfg.minChangeIntervalMinutes) {
@@ -84,6 +121,7 @@ export function guard(
   return { action: "set", targetCelsius: target, reason: `${input.currentCelsius} → ${target} °C` };
 }
 
+/** The readings a decision depends on, for inputsKey(). */
 export interface HashInputs {
   weather: {
     temperatureCelsius: number;
@@ -98,6 +136,7 @@ export interface HashInputs {
   indoorHumidityPercent: number | null;
 }
 
+/** Precipitation in four bands: none, drizzle (< 0.5 mm), rain (< 2 mm), heavy rain. */
 function precipBucket(mm: number): number {
   return mm <= 0 ? 0 : mm < 0.5 ? 1 : mm < 2 ? 2 : 3;
 }
@@ -106,6 +145,9 @@ function precipBucket(mm: number): number {
  * Coarse fingerprint of what the decision depends on. Small changes (a degree of outdoor
  * temperature, a few km/h of wind) give the same key, so the model is only asked again
  * when something it would care about has changed.
+ *
+ * Bucket sizes: outdoor temperature 2 °C, wind 5 km/h, gusts 10 km/h, cloud 25 %, precipitation
+ * in bands, sun 100 W/m², day/night, indoor temperature 0.5 °C, indoor humidity 10 %.
  */
 export function inputsKey({ weather: w, indoorCelsius, indoorHumidityPercent }: HashInputs): string {
   const r = (x: number, step: number) => Math.round(x / step) * step;
