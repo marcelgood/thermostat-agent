@@ -13,10 +13,12 @@ const stormy = { ...calm, windSpeedKmh: 35, windGustsKmh: 60, precipitationMm: 2
 /** A fake MCP server: a thermostat whose setpoint the agent (or a "person") can change. */
 function fakeHome() {
   const home = {
-    thermostat: { deviceId: "t1", displayName: "Living Room", connectivity: "ONLINE", mode: "HEAT", eco: "OFF", heatSetpointCelsius: 20.5, ambientCelsius: 20.3, humidityPercent: 45, hvacStatus: "OFF" } as ThermostatStatus,
+    thermostat: { deviceId: "t1", displayName: "Living Room", connectivity: "ONLINE", mode: "HEAT", eco: "OFF", occupancy: "OCCUPIED", heatSetpointCelsius: 20.5, ambientCelsius: 20.3, humidityPercent: 45, hvacStatus: "OFF" } as ThermostatStatus,
     weather: calm as Record<string, unknown>,
     calls: [] as string[],
     sets: [] as number[],
+    /** The setpoint the Nest goes back to when Eco is turned off (its own schedule). */
+    afterEcoCelsius: 21,
   };
   const tools: ToolPort = {
     async call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -28,6 +30,12 @@ function fakeHome() {
         home.sets.push(args.celsius as number);
         home.thermostat.heatSetpointCelsius = args.celsius as number;
         return {} as T;
+      }
+      if (name === "exit_eco_mode") {
+        if (home.thermostat.occupancy === "UNOCCUPIED") throw new Error("Refused: nobody is home.");
+        const ecoWasOn = home.thermostat.eco === "MANUAL_ECO";
+        if (ecoWasOn) home.thermostat = { ...home.thermostat, eco: "OFF", heatSetpointCelsius: home.afterEcoCelsius };
+        return { ecoWasOn } as T;
       }
       throw new Error(`unexpected tool ${name}`);
     },
@@ -162,5 +170,78 @@ describe("tick graph", () => {
     const morning = await runTick(g, at("08:00"));
     expect(morning.tick.manualOverride).toBeUndefined();
     expect(f.home.sets).toEqual([20.5]);
+  });
+
+  describe("occupancy and Eco", () => {
+    /** The Nest's own presence sensing (motion near it): Eco at 16 °C. */
+    const nestGoesEco = () => (f.home.thermostat = { ...f.home.thermostat, eco: "MANUAL_ECO", heatSetpointCelsius: 16 });
+
+    it("pauses without reading the weather when nobody is home", async () => {
+      f.home.thermostat.occupancy = "UNOCCUPIED";
+      const s = await runTick(graph(), at("12:00"));
+      expect(s.tick.paused).toBe("nobody is home");
+      expect(f.home.calls).toEqual(["get_thermostat_status"]);
+      expect(d.seen).toHaveLength(0);
+    });
+
+    it("turns Eco off when somebody comes home to a Nest still in Eco, then adjusts from the Nest's own setpoint", async () => {
+      const g = graph();
+      await runTick(g, at("12:00"));
+      f.home.thermostat.occupancy = "UNOCCUPIED"; // everybody leaves
+      await runTick(g, at("12:20"));
+      nestGoesEco();
+      await runTick(g, at("12:40"));
+      f.home.thermostat.occupancy = "OCCUPIED"; // somebody is back; the Nest is still in Eco
+
+      const back = await runTick(g, at("13:00"));
+      expect(back.tick.ecoTurnedOff).toEqual({ dryRun: false });
+      expect(f.home.calls.at(-1)).toBe("exit_eco_mode");
+      expect(f.home.sets).toEqual([]);
+      expect(back.lastAgentSetpoint).toBeNull();
+
+      // The Nest is back at 21 °C: not a manual change; the agent takes it from there.
+      const next = await runTick(g, at("13:20"));
+      expect(next.tick.manualOverride).toBeUndefined();
+      expect(f.home.sets).toEqual([20.5]);
+    });
+
+    it("turns Eco off when the Nest goes into Eco while somebody is home", async () => {
+      const g = graph();
+      await runTick(g, at("12:00"));
+      nestGoesEco(); // nobody walked past the Nest for a while
+      const s = await runTick(g, at("12:20"));
+      expect(s.tick.ecoTurnedOff).toEqual({ dryRun: false });
+      expect(f.home.calls.at(-1)).toBe("exit_eco_mode");
+    });
+
+    it("leaves Eco on when occupancy is unknown", async () => {
+      f.home.thermostat.occupancy = "UNKNOWN";
+      nestGoesEco();
+      const s = await runTick(graph(), at("12:00"));
+      expect(s.tick.paused).toContain("left on");
+      expect(f.home.calls).not.toContain("exit_eco_mode");
+    });
+
+    it("waits for the schedule to turn Eco off", async () => {
+      const g = graph();
+      f.home.thermostat.occupancy = "UNOCCUPIED";
+      await runTick(g, at("22:00"));
+      nestGoesEco();
+      f.home.thermostat.occupancy = "OCCUPIED";
+      expect((await runTick(g, at("07:00"))).tick.paused).toBe("outside the schedule");
+      expect(f.home.calls).not.toContain("exit_eco_mode");
+      expect((await runTick(g, at("08:00"))).tick.ecoTurnedOff).toEqual({ dryRun: false });
+    });
+
+    it("only logs that it would turn Eco off in a dry run", async () => {
+      const g = graph({ ...baseConfig, dryRun: true });
+      f.home.thermostat.occupancy = "UNOCCUPIED";
+      await runTick(g, at("12:00"));
+      nestGoesEco();
+      f.home.thermostat.occupancy = "OCCUPIED";
+      const s = await runTick(g, at("12:20"));
+      expect(s.tick.ecoTurnedOff).toEqual({ dryRun: true });
+      expect(f.home.calls).not.toContain("exit_eco_mode");
+    });
   });
 });

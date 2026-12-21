@@ -13,7 +13,7 @@ const cfg = {
 const LA = "America/Los_Angeles";
 const noon = new Date("2027-01-13T20:00:00Z"); // 12:00 PST
 const night = new Date("2027-01-14T07:00:00Z"); // 23:00 PST on the 13th
-const heating = { connectivity: "ONLINE", mode: "HEAT", eco: "OFF", heatSetpointCelsius: 20.5 };
+const heating = { connectivity: "ONLINE", mode: "HEAT", eco: "OFF", occupancy: "OCCUPIED", heatSetpointCelsius: 20.5 };
 
 describe("roundToHalf", () => {
   it("rounds to Nest's 0.5 °C steps", () => {
@@ -70,7 +70,7 @@ describe("isManualOverride", () => {
 });
 
 describe("gate", () => {
-  it("runs when heating, online, Eco off and inside the schedule", () => {
+  it("runs when somebody is home, heating, online, Eco off and inside the schedule", () => {
     expect(gate(heating, noon, cfg, LA, null)).toEqual({ paused: false });
   });
   it.each([
@@ -79,6 +79,8 @@ describe("gate", () => {
     [{ ...heating, mode: "COOL" }, "COOL"],
     [{ ...heating, mode: "HEATCOOL" }, "HEATCOOL"],
     [{ ...heating, connectivity: "OFFLINE" }, "offline"],
+    [{ ...heating, occupancy: "UNOCCUPIED" }, "nobody is home"],
+    [{ ...heating, occupancy: "UNOCCUPIED", eco: "MANUAL_ECO" }, "nobody is home"],
   ])("pauses for %o", (status, reason) => {
     const r = gate(status, noon, cfg, LA, null);
     expect(r.paused).toBe(true);
@@ -94,8 +96,26 @@ describe("gate", () => {
     expect(gate(heating, noon, cfg, LA, until).paused).toBe(true);
     expect(gate(heating, new Date(noon.getTime() + 120_000), cfg, LA, until).paused).toBe(false);
   });
-  it("doesn't pause when the Eco state is unknown", () => {
+  it("doesn't pause when the Eco state or occupancy is unknown", () => {
     expect(gate({ ...heating, eco: "UNKNOWN" }, noon, cfg, LA, null)).toEqual({ paused: false });
+    expect(gate({ ...heating, occupancy: "UNKNOWN" }, noon, cfg, LA, null)).toEqual({ paused: false });
+  });
+  describe("Eco while somebody is home", () => {
+    // In Eco the Nest may report a mode other than HEAT, or no setpoint; Eco is decided first.
+    const eco = { ...heating, eco: "MANUAL_ECO", mode: "OFF", heatSetpointCelsius: null };
+    it("turns Eco off", () => {
+      expect(gate(eco, noon, cfg, LA, null)).toEqual({ paused: true, exitEco: true, reason: "somebody is home: turning Eco off" });
+    });
+    it("waits for the schedule", () => {
+      const lateNight = new Date("2027-01-14T08:00:00Z"); // 00:00 PST
+      expect(gate(eco, lateNight, cfg, LA, null)).toEqual({ paused: true, reason: "outside the schedule" });
+    });
+    it("never turns Eco off when nobody is home, or occupancy is unknown", () => {
+      expect(gate({ ...eco, occupancy: "UNOCCUPIED" }, noon, cfg, LA, null)).toEqual({ paused: true, reason: "nobody is home" });
+      const unknown = gate({ ...eco, occupancy: "UNKNOWN" }, noon, cfg, LA, null);
+      expect(unknown).toMatchObject({ paused: true, reason: expect.stringContaining("left on") });
+      expect(unknown).not.toHaveProperty("exitEco");
+    });
   });
 });
 

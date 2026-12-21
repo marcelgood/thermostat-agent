@@ -4,6 +4,7 @@ An AI agent that adjusts a Nest thermostat's heat setpoint to the weather. The h
 
 - **Workflow:** a LangGraph `StateGraph` runs every 20 minutes. The decision itself comes from a LangChain agent (`createAgent`) using Claude.
 - **Thermostat and weather:** an MCP server reaches the Nest through Homebridge (homebridge-nest), and the weather through Open-Meteo.
+- **Presence:** the agent pauses while nobody is home, going by a "Home Occupied" switch in Homebridge, which knows sooner and better than the Nest. When somebody is home and the Nest is in Eco anyway (it goes into Eco when nobody walks past it for a while), the agent turns Eco off.
 - **Safety:** the model only proposes an offset. Code clamps, rounds and rate-limits it, and only that code writes the setpoint.
 
 ## How a tick works
@@ -21,12 +22,15 @@ graph TD;
 	decide("decide (Claude)")
 	guard(guard)
 	apply(apply)
+	exitEco(exitEco)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> readThermostat;
 	apply --> __end__;
 	decide --> guard;
+	exitEco --> __end__;
 	readThermostat --> gate;
 	reuse --> guard;
+	gate -. home, Eco on .-> exitEco;
 	gate -.-> readWeather;
 	gate -. paused .-> __end__;
 	readWeather -. nothing changed .-> reuse;
@@ -38,16 +42,18 @@ graph TD;
 	classDef last fill:#bfb6fc;
 ```
 
-1. **readThermostat** reads mode, Eco, setpoint, and indoor temperature and humidity through the MCP server.
+1. **readThermostat** reads mode, Eco, setpoint, and indoor temperature and humidity through the MCP server, and whether anybody is home (the "Home Occupied" switch in Homebridge).
 2. **gate** pauses if any of these is true:
-   - the thermostat is off, in Eco, offline, or not in HEAT mode;
+   - nobody is home: the occupancy switch is off;
+   - the thermostat is off, offline, or not in HEAT mode;
    - the time is outside the schedule (default 08:00–23:45, local time at the configured address);
    - a manual change is being held.
-3. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
-4. **readWeather** gets the current weather and a 3-hour forecast. If nothing that matters has changed since the last decision (coarse buckets for wind, rain, cloud, sun, outdoor and indoor temperature) and that decision is under 2 h old, the agent reuses it instead of asking Claude again.
-5. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It can call the read-only tools (for example for a longer forecast). It never gets the tool that sets the temperature.
-6. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to 0.5 °C, ignores changes under 0.5 °C, and allows at most one change every 40 minutes.
-7. **apply** sets the new setpoint through Homebridge (or only logs it in a dry run).
+3. **Eco.** The Nest goes into Eco when it hasn't sensed motion for a while, so it can do that while somebody is home but hasn't walked past it. It also notices people coming home later than the occupancy switch does. So whenever the occupancy switch says somebody is home and the Nest is in Eco, **exitEco** turns Eco off, within the schedule only (in a dry run it only logs that it would). The Nest goes back to a setpoint of its own, which the next tick adopts as its reference, as on a first run. Without an occupancy switch, the agent can't tell, so it never turns Eco off and pauses while Eco is on, as before.
+4. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
+5. **readWeather** gets the current weather and a 3-hour forecast. If nothing that matters has changed since the last decision (coarse buckets for wind, rain, cloud, sun, outdoor and indoor temperature) and that decision is under 2 h old, the agent reuses it instead of asking Claude again.
+6. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It can call the read-only tools (for example for a longer forecast). It never gets the tools that set the temperature or turn Eco off.
+7. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to 0.5 °C, ignores changes under 0.5 °C, and allows at most one change every 40 minutes.
+8. **apply** sets the new setpoint through Homebridge (or only logs it in a dry run).
 
 The state that carries over between ticks (the last setpoint, the hold, the last decision) is stored by a LangGraph SQLite checkpointer in `data/agent.sqlite`.
 
@@ -59,11 +65,12 @@ Requires Node 26 (any 26.x; pinned in `.node-version` and `engines`). With nvs, 
    - The agent uses the Homebridge UI's REST API, which can only control accessories in insecure mode. Check that it's on: in the Homebridge UI, Settings → "Homebridge Insecure Mode" (`-I`).
    - Create a Homebridge UI user just for the agent (Users, in the Homebridge UI menu), **without 2FA**. It doesn't need to be an admin: any signed-in user can control accessories. The agent signs in by itself every few hours and can't enter 2FA codes, so your own user, with 2FA, won't work. After a rejected login, the agent waits 30 minutes before trying again, because Homebridge locks a user out after 10 failed logins.
    - homebridge-nest should show the thermostat and its Eco Mode switch.
+   - A switch that is on while somebody is home, named "Home Occupied" (for example a homebridge-dummy switch, set by your automations). Only a switch counts: homebridge-nest's own Home/Away occupancy sensor may have the same name, and it is the slow one.
 2. **`.env`**: copy `.env.example` to `.env` and fill in:
    - `ANTHROPIC_API_KEY`, from the Claude Console (platform.claude.com) → API keys;
    - `HOMEBRIDGE_URL` (default `http://homebridge.local:8581`), `HOMEBRIDGE_USERNAME` and `HOMEBRIDGE_PASSWORD`.
 3. **`config/config.json`**: copy `config/config.example.json` and set your address. It is gitignored because it holds a home address (see "Configuration" below).
-4. `npm install`, then `npm run accessories`. This signs in to Homebridge, lists the thermostats and switches, and shows what the agent will read. If the Eco switch isn't found automatically, set `HOMEBRIDGE_ECO_SWITCH_NAME` to its name. With several thermostats, set `HOMEBRIDGE_THERMOSTAT_NAME`.
+4. `npm install`, then `npm run accessories`. This signs in to Homebridge, lists the thermostats, switches and occupancy sensors, and shows what the agent will read. If the Eco switch isn't found automatically, set `HOMEBRIDGE_ECO_SWITCH_NAME` to its name; if your occupancy switch has another name, set `HOMEBRIDGE_OCCUPANCY_SWITCH_NAME`. With several thermostats, set `HOMEBRIDGE_THERMOSTAT_NAME`.
 5. `npm run once` runs one tick in a dry run: it logs what it would do and changes nothing. (`npm run once:live` runs one tick for real.)
 6. `npm start` runs on the schedule. It stays in dry-run mode until you set `"dryRun": false` in the config, or start it with `npm run start:live`.
 
@@ -144,7 +151,7 @@ Then start the agent with `docker compose up -d`. The commands in the table abov
 
 ## Logs
 
-Each tick writes one JSON line to stdout and to `data/decisions.log`. Its `summary` field says what happened in plain words, e.g. `would set 21 → 21.5 °C (dry run) (offset +1 °C)`. The rest of the line records what it saw, Claude's offset and reasoning, the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
+Each tick writes one JSON line to stdout and to `data/decisions.log`. Its `summary` field says what happened in plain words, e.g. `would set 21 → 21.5 °C (dry run) (offset +1 °C)`. The rest of the line records what it saw, Claude's offset and reasoning, the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set`, `eco-off`, `would-turn-eco-off` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
 
 ## Cost
 
@@ -152,7 +159,7 @@ Claude is only asked when the weather has changed noticeably or the last answer 
 
 ## Layout
 
-- [packages/mcp-server](packages/mcp-server): the MCP server (stdio). Tools: `get_thermostat_status`, `set_heat_setpoint`, `resolve_location`, `get_current_weather`, `get_weather_forecast`. The agent starts it as a child process. It can also be used from any MCP client, e.g. `npx @modelcontextprotocol/inspector node packages/mcp-server/dist/index.js`.
+- [packages/mcp-server](packages/mcp-server): the MCP server (stdio). Tools: `get_thermostat_status` (with occupancy), `set_heat_setpoint`, `exit_eco_mode`, `resolve_location`, `get_current_weather`, `get_weather_forecast`. The agent starts it as a child process. It can also be used from any MCP client, e.g. `npx @modelcontextprotocol/inspector node packages/mcp-server/dist/index.js`.
 - [packages/agent](packages/agent): the LangGraph workflow ([graph.ts](packages/agent/src/graph.ts)), the rules ([policy.ts](packages/agent/src/policy.ts), [schedule.ts](packages/agent/src/schedule.ts)), and the Claude agent ([decider.ts](packages/agent/src/decider.ts)).
 - [scripts/deploy-pi.ps1](scripts/deploy-pi.ps1): builds the image for the Raspberry Pi and deploys it there, with [compose.pi.yaml](compose.pi.yaml).
 
