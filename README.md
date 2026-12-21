@@ -151,7 +151,17 @@ Then start the agent with `docker compose up -d`. The commands in the table abov
 
 ## Logs
 
-Each tick writes one JSON line to stdout and to `data/decisions.log`. Its `summary` field says what happened in plain words, e.g. `would set 21 → 21.5 °C (dry run) (offset +1 °C)`. The rest of the line records what it saw, Claude's offset and reasoning, the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set`, `eco-off`, `would-turn-eco-off` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
+Each tick prints a few lines of plain text to stdout (what `docker compose logs -f` shows):
+
+```text
+Sun 22:09  would set 21 → 21.5 °C (dry run) (offset +1 °C)
+  Inside:  21 °C, 52 % humidity, heating off, setpoint 21 °C, HEAT, occupied
+  Outside: 3.5 °C (feels like -1.2), wind 28 km/h (gusts 45), 90 % cloud, 0.4 mm rain, night
+  Claude: Strong wind and rain make the house lose heat faster, so a little more heat.
+  Factors: wind +0.5, rain +0.5
+```
+
+It also appends one JSON line per tick to `data/decisions.log`, for going through afterwards. Its `summary` field is the first line above. The rest of the line records what it saw, Claude's offset and reasoning, the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set`, `eco-off`, `would-turn-eco-off` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
 
 ## Cost
 

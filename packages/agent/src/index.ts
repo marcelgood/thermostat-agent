@@ -8,7 +8,7 @@
  * Startup: read .env and config/config.json, start the MCP server, find the home's location,
  * build the tick graph (graph.ts) with Claude as the decider and SQLite as the checkpointer.
  * Then it runs one tick straight away and the rest on a cron schedule. Each tick's outcome is
- * logged as one JSON line (log.ts).
+ * printed as a few lines of text and appended to data/decisions.log as one JSON line (log.ts).
  */
 import { mkdirSync } from "node:fs";
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
@@ -16,7 +16,7 @@ import cron from "node-cron";
 import { loadConfig, type Config } from "./config.js";
 import { claudeDecider } from "./decider.js";
 import { buildGraph, runTick, type Location, type TickGraph } from "./graph.js";
-import { tickRecord, writeLog } from "./log.js";
+import { describeTick, tickRecord, writeLog } from "./log.js";
 import { checkpointFile, configFile, dataDir, decisionLogFile, loadEnv } from "./paths.js";
 import { connectMcp, type ToolPort } from "./tools.js";
 
@@ -35,9 +35,12 @@ async function resolveLocation(cfg: Config, tools: ToolPort): Promise<Location> 
  */
 async function tick(graph: TickGraph): Promise<void> {
   try {
-    writeLog(decisionLogFile, tickRecord(await runTick(graph)));
+    const s = await runTick(graph);
+    writeLog(decisionLogFile, tickRecord(s), describeTick(s));
   } catch (e) {
-    writeLog(decisionLogFile, { at: new Date().toISOString(), outcome: "error", error: (e as Error).message });
+    const at = new Date().toISOString();
+    const error = (e as Error).message;
+    writeLog(decisionLogFile, { at, outcome: "error", error }, `${at}  error: ${error}`);
   }
 }
 
@@ -51,7 +54,7 @@ async function main(): Promise<void> {
 
   const mcp = await connectMcp();
   const location = await resolveLocation(config, mcp.port);
-  // Status lines go to stderr; stdout carries only the JSON tick records.
+  // Status lines go to stderr; stdout carries only the tick reports.
   console.error(`Location: ${location.displayName} (${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}), ${location.timezone}`);
   console.error(`Mode: ${config.dryRun ? "dry run (no changes)" : "live"}, model ${config.model}, every ${config.intervalMinutes} min`);
 
