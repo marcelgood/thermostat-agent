@@ -12,7 +12,7 @@
 import { Annotation, END, START, StateGraph, type BaseCheckpointSaver } from "@langchain/langgraph";
 import type { Config } from "./config.js";
 import type { Decider, Decision } from "./decider.js";
-import { gate, guard, inputsKey, isManualOverride, type GuardResult } from "./policy.js";
+import { gate, guard, inputsKey, isManualOverride, sameSetpoint, type GuardResult } from "./policy.js";
 import { localTime } from "./schedule.js";
 import type { ToolPort } from "./tools.js";
 
@@ -106,7 +106,10 @@ export const State = Annotation.Root({
    * changes are noticed.
    */
   lastAgentSetpoint: last<number | null>(null),
-  /** When the agent last changed the setpoint; the guard's rate limit counts from here. */
+  /**
+   * When the agent last changed the setpoint; the guard's rate limit counts from here. Cleared
+   * once the thermostat no longer shows that change.
+   */
   lastChangeAt: last<string | null>(null),
   /** While set and in the future, a manual change is being left alone. */
   holdUntil: last<string | null>(null),
@@ -159,6 +162,11 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
     const current = status.heatSetpointCelsius;
     const result = gate(status, now(s), config, location.timezone, s.holdUntil);
     const update: Partial<GraphState> = {};
+    // The setpoint isn't what the agent last set: something else (usually the Nest's own
+    // schedule) has undone that change, so the rate limit no longer counts from it.
+    if (current !== null && s.lastAgentSetpoint !== null && s.lastChangeAt && !sameSetpoint(current, s.lastAgentSetpoint)) {
+      update.lastChangeAt = null;
+    }
     if (result.paused) {
       // While paused, whatever the thermostat is set to becomes the reference, so the first
       // adjustment after a pause isn't mistaken for a manual change. (Not during a hold: that
@@ -171,6 +179,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
       // Someone changed the setpoint: start a hold and stop this tick.
       const until = new Date(now(s).getTime() + config.manualOverrideHoldMinutes * 60_000).toISOString();
       return {
+        ...update,
         lastAgentSetpoint: current, // adopt it: once the hold ends, this is no longer "a change"
         holdUntil: until,
         tick: { ...s.tick, manualOverride: true, paused: `manual change to ${current} °C, holding until ${until}` },

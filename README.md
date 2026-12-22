@@ -52,7 +52,7 @@ graph TD;
 4. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
 5. **readWeather** gets the current weather and a 3-hour forecast. If nothing that matters has changed since the last decision (coarse buckets for wind, rain, cloud, sun, outdoor and indoor temperature) and that decision is under 2 h old, the agent reuses it instead of asking Claude again.
 6. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It can call the read-only tools (for example for a longer forecast). It never gets the tools that set the temperature or turn Eco off.
-7. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to 0.5 °C, ignores changes under 0.5 °C, and allows at most one change every 40 minutes.
+7. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to 0.5 °C, ignores changes under 0.5 °C, and allows at most one change every 40 minutes. If something else (usually the Nest's own schedule) has undone the last change, it doesn't count.
 8. **apply** sets the new setpoint through Homebridge (or only logs it in a dry run).
 
 The state that carries over between ticks (the last setpoint, the hold, the last decision) is stored by a LangGraph SQLite checkpointer in `data/agent.sqlite`.

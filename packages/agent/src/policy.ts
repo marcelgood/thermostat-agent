@@ -87,6 +87,13 @@ export function gate(
   return { paused: false };
 }
 
+/**
+ * Ticks run on the clock, but each one records the moment it actually started, a few
+ * milliseconds late or early. Without this slack, a change two 20-minute ticks after the last
+ * one can measure 39.99 minutes and miss a 40-minute limit.
+ */
+const RATE_LIMIT_SLACK_MINUTES = 1;
+
 export interface GuardInput {
   /** The model's proposed offset from the baseline, in °C. */
   offsetCelsius: number;
@@ -111,6 +118,7 @@ export type GuardResult =
  *
  * It is only written if it differs from the current setpoint by at least 0.5 °C (so the setpoint
  * doesn't flip back and forth), and if the last change was at least minChangeIntervalMinutes ago.
+ * lastChangeAt is null when there was no change, or when the last one was undone (see graph.ts).
  */
 export function guard(
   input: GuardInput,
@@ -124,10 +132,10 @@ export function guard(
   if (Math.abs(target - input.currentCelsius) < 0.5) {
     return { action: "keep", targetCelsius: target, reason: `target ${target} °C is within 0.5 °C of the current ${input.currentCelsius} °C` };
   }
-  // Rate limit: at most one change per minChangeIntervalMinutes.
+  // Rate limit: at most one change per minChangeIntervalMinutes, give or take RATE_LIMIT_SLACK_MINUTES.
   if (input.lastChangeAt) {
     const minutesSince = (input.now.getTime() - new Date(input.lastChangeAt).getTime()) / 60_000;
-    if (minutesSince < cfg.minChangeIntervalMinutes) {
+    if (minutesSince < cfg.minChangeIntervalMinutes - RATE_LIMIT_SLACK_MINUTES) {
       return {
         action: "keep",
         targetCelsius: target,
