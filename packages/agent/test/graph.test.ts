@@ -161,6 +161,27 @@ describe("tick graph", () => {
     expect(f.home.sets).toEqual([21.5, 21.5]);
   });
 
+  it("sets the setpoint again at once when the Nest's schedule undoes the agent's change", async () => {
+    f.home.weather = stormy;
+    const g = graph();
+    await runTick(g, at("08:00")); // agent sets 21.5
+    f.home.thermostat.heatSetpointCelsius = 20.5; // the Nest's own 08:00 change lands just after
+    const s = await runTick(g, at("08:20"));
+    expect(s.tick.guard?.action).toBe("set"); // not held back by the rate limit
+    expect(f.home.sets).toEqual([21.5, 21.5]);
+    expect(s.lastChangeAt).toBe(at("08:20").toISOString());
+  });
+
+  it("still rate-limits the agent's own changes", async () => {
+    f.home.weather = stormy;
+    const g = graph();
+    await runTick(g, at("12:00")); // 21.5, still on the thermostat
+    f.home.weather = calm; // the model now wants 20.5
+    const s = await runTick(g, at("12:20"));
+    expect(s.tick.guard).toMatchObject({ action: "keep", reason: expect.stringContaining("last change 20 min ago") });
+    expect(f.home.sets).toEqual([21.5]);
+  });
+
   it("adopts the setpoint while paused, so the next morning isn't a manual change", async () => {
     const g = graph();
     await runTick(g, at("12:00"));

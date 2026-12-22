@@ -49,6 +49,14 @@ describe("guard", () => {
     expect(guard({ ...base, offsetCelsius: 1, lastChangeAt: older }, cfg)).toMatchObject({ action: "set", targetCelsius: 21.5 });
   });
 
+  it("lets a change through two ticks later even if this tick started a little early", () => {
+    // 08:00:00.020 to 08:40:00.005: 39.99 minutes, from cron jitter.
+    const twoTicksAgo = new Date(noon.getTime() - 40 * 60_000 + 15).toISOString();
+    expect(guard({ ...base, offsetCelsius: 1, lastChangeAt: twoTicksAgo }, cfg)).toMatchObject({ action: "set" });
+    const tooSoon = new Date(noon.getTime() - 38 * 60_000).toISOString();
+    expect(guard({ ...base, offsetCelsius: 1, lastChangeAt: tooSoon }, cfg)).toMatchObject({ action: "keep" });
+  });
+
   it("treats a non-number offset as 0", () => {
     expect(guard({ ...base, offsetCelsius: Number.NaN }, cfg)).toMatchObject({ action: "keep", targetCelsius: 20.5 });
   });
