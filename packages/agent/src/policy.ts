@@ -139,7 +139,9 @@ export function guard(
       return {
         action: "keep",
         targetCelsius: target,
-        reason: `last change ${Math.round(minutesSince)} min ago, less than ${cfg.minChangeIntervalMinutes} min`,
+        // Rounded down, so the minutes shown are always fewer than the limit (rounding once gave
+        // "last change 40 min ago, less than 40 min"), whatever the slack.
+        reason: `last change ${Math.floor(minutesSince)} min ago, less than ${cfg.minChangeIntervalMinutes} min`,
       };
     }
   }
