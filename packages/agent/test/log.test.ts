@@ -23,6 +23,9 @@ describe("tickRecord", () => {
     expect(tickRecord(state({ decision, applied: { celsius: 21.5, dryRun: false } })).summary).toBe("set 21 → 21.5 °C (offset +1 °C)");
     expect(tickRecord(state({ decision: { ...decision, offsetCelsius: 0 }, guard: { action: "keep", targetCelsius: 20.5, reason: "last change 10 min ago" } })).summary).toBe("kept 21 °C: last change 10 min ago (offset +0 °C)");
     expect(tickRecord(state({ paused: "outside the schedule" })).summary).toBe("paused: outside the schedule");
+    const zero = { ...decision, offsetCelsius: 0 };
+    expect(tickRecord(state({ decision: zero, applied: { celsius: 20.5, dryRun: false } })).summary).toBe("set 21 → 20.5 °C, back to the baseline (offset +0 °C)");
+    expect(tickRecord(state({ decision: zero, applied: { celsius: 20.5, dryRun: true } })).summary).toBe("would set 21 → 20.5 °C, back to the baseline (dry run) (offset +0 °C)");
     const eco = { paused: "somebody is home: turning Eco off", exitEco: true };
     expect(tickRecord(state({ ...eco, ecoTurnedOff: { dryRun: false } }))).toMatchObject({ outcome: "eco-off", summary: "turned Eco off: somebody is home" });
     expect(tickRecord(state({ ...eco, ecoTurnedOff: { dryRun: true } })).outcome).toBe("would-turn-eco-off");

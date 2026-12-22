@@ -13,6 +13,9 @@ export function summary(s: GraphState, outcome: string): string {
   const t = s.tick;
   const current = t.status?.heatSetpointCelsius;
   const offset = t.decision ? ` (offset ${t.decision.offsetCelsius >= 0 ? "+" : ""}${t.decision.offsetCelsius} °C${t.decisionReused ? ", reused" : ""})` : "";
+  // An offset of 0 that still changes the setpoint is a return to the baseline: say so, or the
+  // headline reads like a change nothing asked for.
+  const back = t.decision?.offsetCelsius === 0 ? ", back to the baseline" : "";
   switch (outcome) {
     case "paused":
       return `paused: ${t.paused}`;
@@ -21,9 +24,9 @@ export function summary(s: GraphState, outcome: string): string {
     case "would-turn-eco-off":
       return "would turn Eco off: somebody is home (dry run)";
     case "set":
-      return `set ${current} → ${t.applied!.celsius} °C${offset}`;
+      return `set ${current} → ${t.applied!.celsius} °C${back}${offset}`;
     case "would-set":
-      return `would set ${current} → ${t.applied!.celsius} °C (dry run)${offset}`;
+      return `would set ${current} → ${t.applied!.celsius} °C${back} (dry run)${offset}`;
     default:
       return `kept ${current} °C: ${t.guard?.reason ?? "no change"}${offset}`;
   }

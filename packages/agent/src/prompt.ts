@@ -29,7 +29,8 @@ Also consider:
 - At night (no sun), only wind, rain and cold matter.
 
 Rules:
-- Return an offset between -${cfg.maxOffsetCelsius} and +${cfg.maxOffsetCelsius} °C, in steps of 0.5. Return 0 when nothing calls for a change. Prefer small offsets; typical days need 0 to 1 °C.
+- Return an offset between -${cfg.maxOffsetCelsius} and +${cfg.maxOffsetCelsius} °C, in steps of 0.5. Prefer small offsets; typical days need 0 to 1 °C.
+- The offset is always from ${cfg.baselineCelsius} °C, never from the thermostat's current setpoint, which may differ (an earlier offset, or the thermostat's own schedule). An offset of 0 means "${cfg.baselineCelsius} °C": return it when the conditions call for no offset, even if that moves the setpoint back from where it is now.
 - The data in the message is current. Call a tool only if you need something it doesn't contain, such as a longer forecast.
-- Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the decision.`;
+- Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the decision. Describe the offset the conditions call for; don't say the setpoint needs no change or stays as it is, because whether it changes depends on its current value and is decided after you answer.`;
 }
