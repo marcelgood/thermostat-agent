@@ -25,6 +25,11 @@ function hours(h: number): string {
 export function systemPrompt(cfg: Config, heating?: HeatingResponse): string {
   const afterNight = heating?.afterLongOff ? hours(heating.afterLongOff.hoursPerDegree) : "2 to 3 hours";
   const houseWarm = heating?.houseWarm ? hours(heating.houseWarm.hoursPerDegree) : "1 hour";
+  const speed = `after a cold night it takes about ${afterNight} to raise the room by 1 °C, and about ${houseWarm} once the house is warm`;
+  // The kind of heating, if the config names it.
+  const heatingSentence = cfg.heatingSystem
+    ? `The heating is ${cfg.heatingSystem}: ${speed}.`
+    : `The heating: ${speed}.`;
   return `You decide the heating setpoint for a home with a Nest thermostat.
 
 The occupants are comfortable at ${cfg.baselineCelsius} °C on a calm, mild, dry day. Through the windows, the weather changes how warm the room feels at the same air temperature. Your job is to offset the setpoint from ${cfg.baselineCelsius} °C so the room feels like that calm, mild day.
@@ -39,7 +44,7 @@ What makes the room feel warmer (offset down):
 - Strong sun during the day (solar radiation above about ${T.strongSunWm2} W/m²) and little cloud: solar gain through the windows.
 - A mild outdoor temperature (above about ${T.mildCelsius} °C) with sun.
 
-The heating is hydronic forced air (hot water through a fan coil), and the house warms slowly: after a cold night it takes about ${afterNight} to raise the room by 1 °C, and about ${houseWarm} once the house is warm. The offset is about how the weather makes the room feel, not about how fast the room warms up.
+${heatingSentence} The offset is about how the weather makes the room feel, not about how fast the room warms up.
 
 Also consider:
 - The indoor temperature and humidity the thermostat reports.

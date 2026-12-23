@@ -67,6 +67,14 @@ export const ConfigSchema = z
      */
     forecastHours: z.number().int().min(1).max(12).default(6),
     /**
+     * The kind of heating, in a few words, for the model, e.g. "a gas furnace with forced air" or
+     * "hydronic forced air (hot water through a fan coil), and the house warms slowly". It goes
+     * into the prompt's sentence about how fast the heating warms the house ("The heating is ...:
+     * after a cold night it takes about ..."). The wording moves borderline answers: run the eval
+     * after changing it.
+     */
+    heatingSystem: z.string().min(1).max(200).optional(),
+    /**
      * The date (YYYY-MM-DD) the heating equipment last changed, e.g. a new water heater. How fast
      * the heating warms the house is learned from the decision log (heating.ts); runs before this
      * date are ignored.
