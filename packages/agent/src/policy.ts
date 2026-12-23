@@ -141,7 +141,9 @@ export function guard(
         targetCelsius: target,
         // Rounded down, so the minutes shown are always fewer than the limit (rounding once gave
         // "last change 40 min ago, less than 40 min"), whatever the slack.
-        reason: `last change ${Math.floor(minutesSince)} min ago, less than ${cfg.minChangeIntervalMinutes} min`,
+        // Names the target, or the headline ("kept 21 °C") and the model's reasoning (which
+        // argues for the target) seem to contradict each other.
+        reason: `would be ${target} °C, but the last change was ${Math.floor(minutesSince)} min ago, less than ${cfg.minChangeIntervalMinutes} min`,
       };
     }
   }

@@ -59,7 +59,7 @@ describe("guard", () => {
 
   it("says how long ago the last change was in whole minutes, rounded down", () => {
     const almost39 = new Date(noon.getTime() - 38.9 * 60_000).toISOString();
-    expect(guard({ ...base, offsetCelsius: 1, lastChangeAt: almost39 }, cfg)).toMatchObject({ action: "keep", reason: "last change 38 min ago, less than 40 min" });
+    expect(guard({ ...base, offsetCelsius: 1, lastChangeAt: almost39 }, cfg)).toMatchObject({ action: "keep", reason: "would be 21.5 °C, but the last change was 38 min ago, less than 40 min" });
   });
 
   it("treats a non-number offset as 0", () => {

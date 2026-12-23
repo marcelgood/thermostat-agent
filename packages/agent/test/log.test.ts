@@ -21,7 +21,7 @@ describe("tickRecord", () => {
   });
   it("summarizes set, kept and paused ticks", () => {
     expect(tickRecord(state({ decision, applied: { celsius: 21.5, dryRun: false } })).summary).toBe("set 21 → 21.5 °C (offset +1 °C)");
-    expect(tickRecord(state({ decision: { ...decision, offsetCelsius: 0 }, guard: { action: "keep", targetCelsius: 20.5, reason: "last change 10 min ago" } })).summary).toBe("kept 21 °C: last change 10 min ago (offset +0 °C)");
+    expect(tickRecord(state({ decision: { ...decision, offsetCelsius: 0 }, guard: { action: "keep", targetCelsius: 20.5, reason: "would be 20.5 °C, but the last change was 10 min ago, less than 40 min" } })).summary).toBe("kept 21 °C: would be 20.5 °C, but the last change was 10 min ago, less than 40 min (offset +0 °C)");
     expect(tickRecord(state({ paused: "outside the schedule" })).summary).toBe("paused: outside the schedule");
     const zero = { ...decision, offsetCelsius: 0 };
     expect(tickRecord(state({ decision: zero, applied: { celsius: 20.5, dryRun: false } })).summary).toBe("set 21 → 20.5 °C, back to the baseline (offset +0 °C)");
