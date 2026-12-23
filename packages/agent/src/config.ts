@@ -66,6 +66,20 @@ export const ConfigSchema = z
      * the model needs to see that far ahead.
      */
     forecastHours: z.number().int().min(1).max(12).default(6),
+    /**
+     * The kind of heating, in a few words, for the model, e.g. "a gas furnace with forced air" or
+     * "hydronic forced air (hot water through a fan coil), and the house warms slowly". It goes
+     * into the prompt's sentence about how fast the heating warms the house ("The heating is ...:
+     * after a cold night it takes about ..."). The wording moves borderline answers: run the eval
+     * after changing it.
+     */
+    heatingSystem: z.string().min(1).max(200).optional(),
+    /**
+     * The date (YYYY-MM-DD) the heating equipment last changed, e.g. a new water heater. How fast
+     * the heating warms the house is learned from the decision log (heating.ts); runs before this
+     * date are ignored.
+     */
+    heatingChangedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use "YYYY-MM-DD", e.g. "2025-08-15"').optional(),
     /** Log what the agent would do, without changing the thermostat. --live / --dry-run override it. */
     dryRun: z.boolean().default(true),
     /** The Claude model that makes the decisions. */

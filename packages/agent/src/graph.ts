@@ -12,6 +12,7 @@
 import { Annotation, END, START, StateGraph, type BaseCheckpointSaver } from "@langchain/langgraph";
 import type { Config } from "./config.js";
 import type { Decider, Decision, Situation } from "./decider.js";
+import type { HeatingResponse } from "./heating.js";
 import { gate, guard, inputsKey, isManualOverride, sameSetpoint, type GuardResult } from "./policy.js";
 import { localTime } from "./schedule.js";
 import type { ToolPort } from "./tools.js";
@@ -143,6 +144,8 @@ export interface GraphDeps {
   decide: Decider;
   /** Where state is saved between ticks. index.ts uses SQLite; tests use memory. */
   checkpointer?: BaseCheckpointSaver;
+  /** How fast the heating warms the house at a given time, learned from the decision log (heating.ts). */
+  heatingResponse?: (now: Date) => HeatingResponse | undefined;
 }
 
 /**
@@ -156,7 +159,7 @@ export interface GraphDeps {
  *
  * Each node gets the whole state and returns only the fields it changes.
  */
-export function buildGraph({ config, location, tools, decide, checkpointer }: GraphDeps) {
+export function buildGraph({ config, location, tools, decide, checkpointer, heatingResponse }: GraphDeps) {
   const now = (s: GraphState) => new Date(s.tick.now);
 
   /** Reads the thermostat through the MCP server. */
@@ -245,6 +248,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
       indoorCelsius: s.tick.status!.ambientCelsius,
       indoorHumidityPercent: s.tick.status!.humidityPercent,
     };
+    const response = heatingResponse?.(now(s));
     const situation: Situation = {
       localTime: s.tick.localTime!,
       location: location.displayName,
@@ -253,6 +257,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
       thermostat: s.tick.status,
       currentWeather: s.tick.weather,
       forecast: s.tick.forecast,
+      ...(response && { heatingResponse: response }),
       ...(prev?.basedOn &&
         prevAge <= PREVIOUS_DECISION_MAX_AGE_MINUTES && {
           previousDecision: { minutesAgo: prevAge, offsetCelsius: prev.offsetCelsius, reasoning: prev.reasoning, basedOn: prev.basedOn },

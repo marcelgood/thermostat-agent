@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ConfigSchema } from "../src/config.js";
 import { claudeDecider, type Situation } from "../src/decider.js";
+import { systemPrompt } from "../src/prompt.js";
 import type { ToolPort } from "../src/tools.js";
 
 const config = ConfigSchema.parse({ address: { postalCode: "97204", country: "US" } });
@@ -79,6 +80,28 @@ describe("claudeDecider", () => {
     expect(calls).toEqual(["forecast:6"]);
     expect(fake.requests).toHaveLength(2);
     expect(JSON.stringify(fake.requests[1]!.messages)).toContain("tool_result");
+  });
+
+  it("puts the measured heating response into the prompt's sentence, not the message", async () => {
+    const fake = fakeAnthropic([
+      message([{ type: "text", text: JSON.stringify(answer) }], "end_turn"),
+      message([{ type: "text", text: JSON.stringify(answer) }], "end_turn"),
+    ]);
+    const decide = claudeDecider(config, fakeTools([]), { createClient: fake.createClient });
+    await decide(situation);
+    await decide({ ...situation, heatingResponse: { afterLongOff: { hoursPerDegree: 3.3, runs: 2, lastRun: "2026-12-23" } } });
+    const [plain, measured] = fake.requests.map((r) => JSON.stringify(r.system));
+    expect(plain).toContain("about 2 to 3 hours to raise the room by 1 °C, and about 1 hour once the house is warm");
+    // Rounded to the half hour; the group without runs keeps its estimate.
+    expect(measured).toContain("about 3.5 hours to raise the room by 1 °C, and about 1 hour once the house is warm");
+    expect(JSON.stringify(fake.requests[1]!.messages)).not.toContain("heatingResponse");
+  });
+
+  it("names the kind of heating when the config does", () => {
+    expect(systemPrompt(config)).toContain("The heating: after a cold night it takes about 2 to 3 hours");
+    expect(systemPrompt({ ...config, heatingSystem: "a gas furnace with forced air" })).toContain(
+      "The heating is a gas furnace with forced air: after a cold night it takes about 2 to 3 hours",
+    );
   });
 
   it("doesn't send the fallback beta for models without server-side fallbacks", async () => {

@@ -9,6 +9,7 @@ import { ChatAnthropic } from "@langchain/anthropic";
 import { createAgent, providerStrategy } from "langchain";
 import { z } from "zod";
 import type { Config } from "./config.js";
+import type { HeatingResponse } from "./heating.js";
 import { systemPrompt } from "./prompt.js";
 import type { ToolPort } from "./tools.js";
 
@@ -41,6 +42,11 @@ export interface Situation {
   thermostat: unknown;
   currentWeather: unknown;
   forecast: unknown;
+  /**
+   * How fast the heating has recently warmed the house (heating.ts); absent until it has been
+   * measured. The decider puts it into the system prompt, not the message.
+   */
+  heatingResponse?: HeatingResponse;
   /**
    * The model's last answer, if it is recent, with the readings it was made for. With it, the
    * model keeps its offset when the readings have barely changed, instead of deciding a
@@ -82,21 +88,27 @@ export function claudeDecider(
       ? { betas: ["server-side-fallback-2026-07-01"], invocationKwargs: { fallbacks: "default" } }
       : {}),
   });
-  // Built once and reused for every tick; each invoke() is an independent conversation.
-  const agent = createAgent({
-    model,
-    tools: tools.readTools(),
-    systemPrompt: systemPrompt(cfg),
-    responseFormat: providerStrategy(DecisionSchema),
-  });
-  return async (situation) => {
-    const result = await agent.invoke({
+  // One agent per system prompt, reused for every tick with that prompt; each invoke() is an
+  // independent conversation. The prompt only changes when the measured heating response does.
+  const agents = new Map<string, ReturnType<typeof createAgent>>();
+  const agentFor = (prompt: string) => {
+    let agent = agents.get(prompt);
+    if (!agent) {
+      agent = createAgent({ model, tools: tools.readTools(), systemPrompt: prompt, responseFormat: providerStrategy(DecisionSchema) });
+      agents.set(prompt, agent);
+    }
+    return agent;
+  };
+  return async ({ heatingResponse, ...data }) => {
+    // How fast the heating warms the house goes into the prompt's own sentence about it, not the
+    // message: given to the model as data, the numbers shifted borderline answers in the eval.
+    const result = await agentFor(systemPrompt(cfg, heatingResponse)).invoke({
       messages: [
         {
           role: "user",
           content:
             "Decide the setpoint offset for now. Current data:\n\n```json\n" +
-            JSON.stringify(situation, null, 2) +
+            JSON.stringify(data, null, 2) +
             "\n```",
         },
       ],

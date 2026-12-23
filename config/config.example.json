@@ -13,6 +13,7 @@
   "manualOverrideHoldMinutes": 180,
   "maxDecisionAgeMinutes": 120,
   "forecastHours": 6,
+  "heatingSystem": "a gas furnace with forced air",
   "dryRun": true,
   "model": "claude-opus-5-5",
   "effort": "low"
