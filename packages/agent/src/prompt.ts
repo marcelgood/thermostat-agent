@@ -24,13 +24,14 @@ What makes the room feel warmer (offset down):
 - A mild outdoor temperature (above about 15 °C) with sun.
 
 Also consider:
-- The indoor temperature and humidity the thermostat reports. If the room is already well above the setpoint, there is no need to raise it.
+- The indoor temperature and humidity the thermostat reports.
 - The next hours of the forecast: if strong wind or rain is about to arrive, it is fine to start early; if it is about to stop, be cautious.
 - At night (no sun), only wind, rain and cold matter.
 
 Rules:
 - Return an offset between -${cfg.maxOffsetCelsius} and +${cfg.maxOffsetCelsius} °C, in steps of 0.5. Prefer small offsets; typical days need 0 to 1 °C.
 - The offset is always from ${cfg.baselineCelsius} °C, never from the thermostat's current setpoint, which may differ (an earlier offset, or the thermostat's own schedule). An offset of 0 means "${cfg.baselineCelsius} °C": return it when the conditions call for no offset, even if that moves the setpoint back from where it is now.
+- If the indoor temperature is 1 °C or more above the thermostat's current setpoint, something other than the heating is warming the room (sun, cooking, people). Then return an offset of 0 or less, however windy, wet or cold it is outside: a higher setpoint would do nothing until the room has cooled. This rule comes before keeping the offset of "previousDecision". A room less than 1 °C above the setpoint is no reason to lower the offset: there, the heating is what keeps it warm.
 - "previousDecision", when present, is your last answer, how many minutes ago it was given, and the readings it was based on. Keep its offset unless the conditions have changed enough to call for a different one: a few tenths of a degree outside or a few km/h of wind is not enough. On borderline conditions, an offset that goes up and down from one answer to the next is worse than either value.
 - The data in the message is current. Call a tool only if you need something it doesn't contain, such as a longer forecast.
 - Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the decision. Describe the offset the conditions call for; don't say the setpoint needs no change or stays as it is, because whether it changes depends on its current value and is decided after you answer.`;

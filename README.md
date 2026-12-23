@@ -184,7 +184,7 @@ Each case is reported as `ok` (the same answer every time, in range), `VARIES` (
 
 - **Same request as production.** The eval uses `config/config.json` (so the same prompt, model and effort as the agent) and the MCP server's tool definitions. The tools answer from the case, though, so nothing reads Homebridge or today's weather, and a case gives the same input every time.
 - **Reports** go to `data/eval/`, one JSON file per run. Each run is compared with the previous report: the output lists the cases whose answers changed, and whether the prompt, model or effort changed in between.
-- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so the 13 starter cases × 5 runs is about as many calls as the agent makes in a few days.
+- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so the 15 starter cases × 5 runs is about as many calls as the agent makes in a few days.
 - **Real cases.** Each tick that asks Claude records in `data/decisions.log` what it sent (`situation`), and `npm run eval:capture` turns it into a case without the location. Ticks logged before that, and ticks that reused a decision, have none. Add `expect` once you know what the answer should have been, for example after someone changed the setpoint by hand. To get the Pi's log: `ssh pi@homebridge.local "docker exec thermostat-agent cat /app/data/decisions.log" > data/pi-decisions.log`.
 
 ## Cost
