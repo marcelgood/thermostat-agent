@@ -219,6 +219,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
       weather: s.tick.weather!,
       indoorCelsius: s.tick.status!.ambientCelsius,
       indoorHumidityPercent: s.tick.status!.humidityPercent,
+      setpointCelsius: s.tick.status!.heatSetpointCelsius,
     });
 
   /**

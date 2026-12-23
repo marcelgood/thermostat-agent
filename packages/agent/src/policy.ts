@@ -150,6 +150,28 @@ export function guard(
   return { action: "set", targetCelsius: target, reason: `${input.currentCelsius} → ${target} °C` };
 }
 
+/**
+ * The thresholds the prompt names (prompt.ts quotes these values). inputsKey() puts a step edge
+ * on each of them, so crossing one always asks the model again instead of reusing an answer
+ * given on the other side of it.
+ */
+export const THRESHOLDS = {
+  /** Wind has little effect below this (km/h). */
+  windLittleKmh: 15,
+  /** Wind is noticeable from this (km/h). */
+  windNoticeableKmh: 25,
+  /** Gusts are strong from this (km/h). */
+  gustsStrongKmh: 40,
+  /** Outdoor temperatures below this are cold (°C). */
+  coldCelsius: 5,
+  /** Outdoor temperatures above this are mild (°C). */
+  mildCelsius: 15,
+  /** Solar radiation above this is strong sun (W/m²). */
+  strongSunWm2: 300,
+  /** A room this much above the setpoint (°C) is warmed by something other than the heating. */
+  warmRoomCelsius: 1,
+} as const;
+
 /** The readings a decision depends on, for inputsKey(). */
 export interface HashInputs {
   weather: {
@@ -163,6 +185,8 @@ export interface HashInputs {
   };
   indoorCelsius: number | null;
   indoorHumidityPercent: number | null;
+  /** The thermostat's current setpoint, for the warm-room rule. */
+  setpointCelsius: number | null;
 }
 
 /** Precipitation in four bands: none, drizzle (< 0.5 mm), rain (< 2 mm), heavy rain. */
@@ -171,24 +195,40 @@ function precipBucket(mm: number): number {
 }
 
 /**
+ * The step `x` falls in, on a grid of `step` with an edge at `anchor`: [anchor, anchor + step)
+ * is one step, and so on both ways. With the anchor on a threshold, every threshold that is a
+ * whole number of steps from it is an edge too.
+ */
+export function step(x: number, size: number, anchor = 0): number {
+  return Math.floor((x - anchor) / size);
+}
+
+/**
  * Coarse fingerprint of what the decision depends on. Small changes (a degree of outdoor
  * temperature, a few km/h of wind) give the same key, so the model is only asked again
  * when something it would care about has changed.
  *
- * Bucket sizes: outdoor temperature 2 °C, wind 5 km/h, gusts 10 km/h, cloud 25 %, precipitation
- * in bands, sun 100 W/m², day/night, indoor temperature 0.5 °C, indoor humidity 10 %.
+ * The steps are laid out so that every threshold in THRESHOLDS is an edge:
+ * - outdoor temperature: 2 °C, from 5 °C (so 15 °C is an edge too);
+ * - wind and gusts: 5 km/h (15, 25 and 40 are edges);
+ * - sun: 100 W/m² (300 is an edge);
+ * - whether the room is warm enough for the warm-room rule.
+ * The rest have no threshold in the prompt: cloud in 25 % steps, precipitation in bands,
+ * day/night, indoor temperature 0.5 °C, indoor humidity 10 %.
  */
-export function inputsKey({ weather: w, indoorCelsius, indoorHumidityPercent }: HashInputs): string {
-  const r = (x: number, step: number) => Math.round(x / step) * step;
+export function inputsKey({ weather: w, indoorCelsius, indoorHumidityPercent, setpointCelsius }: HashInputs): string {
+  const warmRoom =
+    indoorCelsius !== null && setpointCelsius !== null && indoorCelsius - setpointCelsius >= THRESHOLDS.warmRoomCelsius;
   return [
-    r(w.temperatureCelsius, 2),
-    r(w.windSpeedKmh, 5),
-    r(w.windGustsKmh, 10),
-    r(w.cloudCoverPercent, 25),
+    step(w.temperatureCelsius, 2, THRESHOLDS.coldCelsius),
+    step(w.windSpeedKmh, 5),
+    step(w.windGustsKmh, 5),
+    step(w.cloudCoverPercent, 25, 12.5),
     precipBucket(w.precipitationMm),
-    r(w.shortwaveRadiationWm2, 100),
+    step(w.shortwaveRadiationWm2, 100),
     w.isDay ? 1 : 0,
-    indoorCelsius === null ? "-" : roundToHalf(indoorCelsius),
-    indoorHumidityPercent === null ? "-" : r(indoorHumidityPercent, 10),
+    indoorCelsius === null ? "-" : step(indoorCelsius, 0.5, 0.25),
+    indoorHumidityPercent === null ? "-" : step(indoorHumidityPercent, 10, 5),
+    warmRoom ? "warm" : "",
   ].join("|");
 }
