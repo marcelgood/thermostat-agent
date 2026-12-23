@@ -1,0 +1,73 @@
+{
+  "description": "Dry and fairly calm now, with rain and gusts of 45 km/h forecast within two hours: \"it is fine to start early\".",
+  "situation": {
+    "localTime": "Wed 16:00",
+    "thermostat": {
+      "displayName": "Living Room",
+      "connectivity": "ONLINE",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 20.5,
+      "ambientCelsius": 20.4,
+      "humidityPercent": 48,
+      "hvacStatus": "OFF"
+    },
+    "currentWeather": {
+      "time": "2026-12-16T16:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 8,
+      "apparentTemperatureCelsius": 6.5,
+      "relativeHumidityPercent": 70,
+      "precipitationMm": 0.0,
+      "rainMm": 0.0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 2,
+      "cloudCoverPercent": 80,
+      "windSpeedKmh": 12,
+      "windDirectionDegrees": 240,
+      "windGustsKmh": 22,
+      "shortwaveRadiationWm2": 60,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-12-16T17:00",
+          "temperatureCelsius": 7.5,
+          "apparentTemperatureCelsius": 4.0,
+          "precipitationProbabilityPercent": 70,
+          "precipitationMm": 0.6,
+          "cloudCoverPercent": 95,
+          "windSpeedKmh": 20,
+          "windGustsKmh": 35,
+          "shortwaveRadiationWm2": 5
+        },
+        {
+          "time": "2026-12-16T18:00",
+          "temperatureCelsius": 7,
+          "apparentTemperatureCelsius": 2.6,
+          "precipitationProbabilityPercent": 90,
+          "precipitationMm": 2.1,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 27,
+          "windGustsKmh": 45,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-12-16T19:00",
+          "temperatureCelsius": 6.5,
+          "apparentTemperatureCelsius": 2.0,
+          "precipitationProbabilityPercent": 90,
+          "precipitationMm": 2.4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 28,
+          "windGustsKmh": 47,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "description": "The baseline day the prompt describes: mild, calm, dry, a little sun. The prompt says no offset.",
+  "expect": {
+    "min": 0,
+    "max": 0
+  },
+  "situation": {
+    "localTime": "Wed 14:00",
+    "thermostat": {
+      "displayName": "Living Room",
+      "connectivity": "ONLINE",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 20.5,
+      "ambientCelsius": 20.4,
+      "humidityPercent": 48,
+      "hvacStatus": "OFF"
+    },
+    "currentWeather": {
+      "time": "2026-12-16T14:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 12,
+      "apparentTemperatureCelsius": 11.2,
+      "relativeHumidityPercent": 70,
+      "precipitationMm": 0.0,
+      "rainMm": 0.0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 1,
+      "cloudCoverPercent": 25,
+      "windSpeedKmh": 6,
+      "windDirectionDegrees": 240,
+      "windGustsKmh": 12,
+      "shortwaveRadiationWm2": 250,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-12-16T15:00",
+          "temperatureCelsius": 12,
+          "apparentTemperatureCelsius": 11.2,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 25,
+          "windSpeedKmh": 6,
+          "windGustsKmh": 13,
+          "shortwaveRadiationWm2": 210
+        },
+        {
+          "time": "2026-12-16T16:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 10.9,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 30,
+          "windSpeedKmh": 5,
+          "windGustsKmh": 11,
+          "shortwaveRadiationWm2": 120
+        },
+        {
+          "time": "2026-12-16T17:00",
+          "temperatureCelsius": 10.5,
+          "apparentTemperatureCelsius": 9.9,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 30,
+          "windSpeedKmh": 5,
+          "windGustsKmh": 10,
+          "shortwaveRadiationWm2": 20
+        }
+      ]
+    }
+  }
+}

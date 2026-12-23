@@ -89,6 +89,8 @@ export function tickRecord(s: GraphState): Record<string, unknown> {
     guard: t.guard,
     applied: t.applied,
     holdUntil: s.holdUntil,
+    // Everything the model was sent, when it was asked: npm run eval:capture turns it into an eval case.
+    situation: t.situation,
   };
 }
 

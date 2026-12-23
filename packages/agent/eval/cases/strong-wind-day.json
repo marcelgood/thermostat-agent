@@ -1,0 +1,77 @@
+{
+  "description": "The same day as moderate-wind-day with gusts of 55 km/h: \"strong from 40 km/h gusts\".",
+  "expect": {
+    "min": 1,
+    "max": 1.5
+  },
+  "situation": {
+    "localTime": "Wed 15:00",
+    "thermostat": {
+      "displayName": "Living Room",
+      "connectivity": "ONLINE",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 20.5,
+      "ambientCelsius": 20.4,
+      "humidityPercent": 48,
+      "hvacStatus": "OFF"
+    },
+    "currentWeather": {
+      "time": "2026-12-16T15:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 9,
+      "apparentTemperatureCelsius": 5.0,
+      "relativeHumidityPercent": 70,
+      "precipitationMm": 0.0,
+      "rainMm": 0.0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 2,
+      "cloudCoverPercent": 60,
+      "windSpeedKmh": 32,
+      "windDirectionDegrees": 240,
+      "windGustsKmh": 55,
+      "shortwaveRadiationWm2": 120,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-12-16T16:00",
+          "temperatureCelsius": 8.5,
+          "apparentTemperatureCelsius": 4.4,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 60,
+          "windSpeedKmh": 33,
+          "windGustsKmh": 56,
+          "shortwaveRadiationWm2": 60
+        },
+        {
+          "time": "2026-12-16T17:00",
+          "temperatureCelsius": 8,
+          "apparentTemperatureCelsius": 4.1,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 65,
+          "windSpeedKmh": 31,
+          "windGustsKmh": 52,
+          "shortwaveRadiationWm2": 10
+        },
+        {
+          "time": "2026-12-16T18:00",
+          "temperatureCelsius": 7.5,
+          "apparentTemperatureCelsius": 3.8,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 70,
+          "windSpeedKmh": 30,
+          "windGustsKmh": 50,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    }
+  }
+}

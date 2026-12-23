@@ -1,0 +1,32 @@
+[
+  {
+    "description": "More wind doesn't lower the offset",
+    "kind": "notLower",
+    "a": "moderate-wind-day",
+    "b": "strong-wind-day"
+  },
+  {
+    "description": "Strong sun doesn't raise the offset",
+    "kind": "notLower",
+    "a": "sunny-mild-day",
+    "b": "calm-mild-day"
+  },
+  {
+    "description": "A room that is already warm doesn't get a higher offset",
+    "kind": "notLower",
+    "a": "storm-night-room-warm",
+    "b": "storm-night"
+  },
+  {
+    "description": "Rain and wind on the way don't lower the offset",
+    "kind": "notLower",
+    "a": "cloudy-afternoon-dry-forecast",
+    "b": "rain-arriving"
+  },
+  {
+    "description": "A few tenths of a degree and a few km/h don't change the offset",
+    "kind": "same",
+    "a": "borderline-evening",
+    "b": "borderline-evening-nudged"
+  }
+]

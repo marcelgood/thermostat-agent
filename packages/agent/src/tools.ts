@@ -10,6 +10,8 @@
  */
 import { MCPAdapter } from "@langchain/mcp-adapters";
 import type { StructuredToolInterface } from "@langchain/core/tools";
+import type { Config } from "./config.js";
+import type { Location } from "./graph.js";
 import { mcpServerEntry, repoRoot } from "./paths.js";
 
 /**
@@ -106,4 +108,13 @@ export async function connectMcp(): Promise<{ port: ToolPort; close: () => Promi
   });
   const tools = await client.listTools();
   return { port: toolPort(tools), close: () => client.close() };
+}
+
+/**
+ * The home's coordinates and timezone: from locationOverride if set, otherwise by geocoding the
+ * address through the MCP server (cached there, so this only goes online when the address changes).
+ */
+export async function resolveLocation(cfg: Config, tools: ToolPort): Promise<Location> {
+  if (cfg.locationOverride) return { ...cfg.locationOverride, displayName: "(location from locationOverride)" };
+  return tools.call<Location>("resolve_location", cfg.address);
 }

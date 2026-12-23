@@ -1,0 +1,73 @@
+{
+  "description": "rain-arriving with a forecast that stays dry and calm.",
+  "situation": {
+    "localTime": "Wed 16:00",
+    "thermostat": {
+      "displayName": "Living Room",
+      "connectivity": "ONLINE",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 20.5,
+      "ambientCelsius": 20.4,
+      "humidityPercent": 48,
+      "hvacStatus": "OFF"
+    },
+    "currentWeather": {
+      "time": "2026-12-16T16:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 8,
+      "apparentTemperatureCelsius": 6.5,
+      "relativeHumidityPercent": 70,
+      "precipitationMm": 0.0,
+      "rainMm": 0.0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 2,
+      "cloudCoverPercent": 80,
+      "windSpeedKmh": 12,
+      "windDirectionDegrees": 240,
+      "windGustsKmh": 22,
+      "shortwaveRadiationWm2": 60,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-12-16T17:00",
+          "temperatureCelsius": 7.5,
+          "apparentTemperatureCelsius": 6.1,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 80,
+          "windSpeedKmh": 11,
+          "windGustsKmh": 21,
+          "shortwaveRadiationWm2": 5
+        },
+        {
+          "time": "2026-12-16T18:00",
+          "temperatureCelsius": 7,
+          "apparentTemperatureCelsius": 5.8,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 80,
+          "windSpeedKmh": 10,
+          "windGustsKmh": 20,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-12-16T19:00",
+          "temperatureCelsius": 6.5,
+          "apparentTemperatureCelsius": 5.2,
+          "precipitationProbabilityPercent": 5,
+          "precipitationMm": 0.0,
+          "cloudCoverPercent": 75,
+          "windSpeedKmh": 10,
+          "windGustsKmh": 19,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    }
+  }
+}

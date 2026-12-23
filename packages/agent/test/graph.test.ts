@@ -95,10 +95,13 @@ describe("tick graph", () => {
     expect(first.tick.applied).toEqual({ celsius: 21.5, dryRun: false });
     expect(first.lastAgentSetpoint).toBe(21.5);
     expect(d.seen[0]).toMatchObject({ localTime: "Wed 12:00", location: "Portland" });
+    // The tick keeps what the model was sent, for the decision log (and the eval harness).
+    expect(first.tick.situation).toEqual(d.seen[0]);
 
     const second = await runTick(g, at("12:20"));
     expect(d.seen).toHaveLength(1); // no second model call
     expect(second.tick.decisionReused).toBe(true);
+    expect(second.tick.situation).toBeUndefined();
     expect(second.tick.guard?.action).toBe("keep");
     expect(f.home.sets).toEqual([21.5]);
   });
