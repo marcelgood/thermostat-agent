@@ -61,8 +61,11 @@ export const ConfigSchema = z
     manualOverrideHoldMinutes: z.number().int().min(0).default(180),
     /** Ask the model again after this long even if the weather hasn't changed. */
     maxDecisionAgeMinutes: z.number().int().min(0).default(120),
-    /** How many hours of forecast each decision gets. */
-    forecastHours: z.number().int().min(1).max(12).default(3),
+    /**
+     * How many hours of forecast each decision gets. The heating takes hours to warm the house, so
+     * the model needs to see that far ahead.
+     */
+    forecastHours: z.number().int().min(1).max(12).default(6),
     /** Log what the agent would do, without changing the thermostat. --live / --dry-run override it. */
     dryRun: z.boolean().default(true),
     /** The Claude model that makes the decisions. */

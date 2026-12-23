@@ -28,5 +28,11 @@
     "kind": "same",
     "a": "borderline-evening",
     "b": "borderline-evening-nudged"
+  },
+  {
+    "description": "A room still catching up to the setpoint doesn't change the offset",
+    "kind": "same",
+    "a": "cold-sunny-morning-room-caught-up",
+    "b": "cold-sunny-morning-catching-up"
   }
 ]
