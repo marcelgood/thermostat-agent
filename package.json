@@ -18,7 +18,9 @@
     "once": "npm run build && node packages/agent/dist/index.js --once",
     "once:live": "npm run build && node packages/agent/dist/index.js --once --live",
     "start": "npm run build && node packages/agent/dist/index.js",
-    "start:live": "npm run build && node packages/agent/dist/index.js --live"
+    "start:live": "npm run build && node packages/agent/dist/index.js --live",
+    "eval": "npm run build -w packages/mcp-server && tsx packages/agent/eval/run.ts",
+    "eval:capture": "tsx packages/agent/eval/capture.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

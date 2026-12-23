@@ -161,7 +161,31 @@ Sun 22:09  would set 21 → 21.5 °C (dry run) (offset +1 °C)
   Factors: wind +0.5, rain +0.5
 ```
 
-It also appends one JSON line per tick to `data/decisions.log`, for going through afterwards. Its `summary` field is the first line above. The rest of the line records what it saw, Claude's offset and reasoning, the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set`, `eco-off`, `would-turn-eco-off` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
+It also appends one JSON line per tick to `data/decisions.log`, for going through afterwards. Its `summary` field is the first line above. The rest of the line records what it saw, Claude's offset and reasoning, everything Claude was sent (`situation`, when it was asked), the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set`, `eco-off`, `would-turn-eco-off` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
+
+## Evaluating the decisions
+
+`npm run eval` asks Claude about a fixed set of situations, several times each, and reports how its answers compare with what they should be and how much they vary between runs. Use it before and after changing [prompt.ts](packages/agent/src/prompt.ts), the model or the effort, instead of judging the change from a few days of live ticks.
+
+- **Cases** are the files in [packages/agent/eval/cases](packages/agent/eval/cases): a `situation`, which is what the model is sent (the thermostat, the weather, the forecast, and optionally its previous answer), and optionally `expect`, a range for the offset (`{ "min": 0.5, "max": 1 }`; either end may be left out). A case without `expect` only shows whether the answers agree with each other. The cases hold no location: the eval adds the home's location from the config.
+- **Checks**, in [packages/agent/eval/checks.json](packages/agent/eval/checks.json), compare two cases' median answers: `notLower` (b's offset is at least a's, e.g. more wind never lowers it) or `same` (e.g. a few tenths of a degree don't change it).
+- The starter cases are made up, from the rules the prompt states. Their ranges test whether Claude follows the prompt, not whether the offsets feel right in the house. Nobody knows the right offsets yet, so add real cases as they turn up.
+
+| | |
+|---|---|
+| Every case, 5 times | `npm run eval` |
+| Every case, 10 times | `npm run eval 10` |
+| Only some cases, 3 times | `npm run eval borderline 3` (cases whose name contains "borderline") |
+| List the ticks that asked Claude | `npm run eval:capture` |
+| Save one of them as a case | `npm run eval:capture 2026-12-23T06:05 windy-evening` (the start of the tick's `at`, then a name) |
+| Read another log | add its path, e.g. `npm run eval:capture data/pi-decisions.log` |
+
+Each case is reported as `ok` (the same answer every time, in range), `VARIES` (the answers differ) or `FAIL` (an answer out of range, or an error), with Claude's reasoning for each different answer. The command exits with 1 if a case or a check fails.
+
+- **Same request as production.** The eval uses `config/config.json` (so the same prompt, model and effort as the agent) and the MCP server's tool definitions. The tools answer from the case, though, so nothing reads Homebridge or today's weather, and a case gives the same input every time.
+- **Reports** go to `data/eval/`, one JSON file per run. Each run is compared with the previous report: the output lists the cases whose answers changed, and whether the prompt, model or effort changed in between.
+- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so the 15 starter cases × 5 runs is about as many calls as the agent makes in a few days.
+- **Real cases.** Each tick that asks Claude records in `data/decisions.log` what it sent (`situation`), and `npm run eval:capture` turns it into a case without the location. Ticks logged before that, and ticks that reused a decision, have none. Add `expect` once you know what the answer should have been, for example after someone changed the setpoint by hand. To get the Pi's log: `ssh pi@homebridge.local "docker exec thermostat-agent cat /app/data/decisions.log" > data/pi-decisions.log`.
 
 ## Cost
 
@@ -171,12 +195,14 @@ Claude is only asked when the weather has changed noticeably or the last answer 
 
 - [packages/mcp-server](packages/mcp-server): the MCP server (stdio). Tools: `get_thermostat_status` (with occupancy), `set_heat_setpoint`, `exit_eco_mode`, `resolve_location`, `get_current_weather`, `get_weather_forecast`. The agent starts it as a child process. It can also be used from any MCP client, e.g. `npx @modelcontextprotocol/inspector node packages/mcp-server/dist/index.js`.
 - [packages/agent](packages/agent): the LangGraph workflow ([graph.ts](packages/agent/src/graph.ts)), the rules ([policy.ts](packages/agent/src/policy.ts), [schedule.ts](packages/agent/src/schedule.ts)), and the Claude agent ([decider.ts](packages/agent/src/decider.ts)).
+- [packages/agent/eval](packages/agent/eval): the eval harness ([run.ts](packages/agent/eval/run.ts), [capture.ts](packages/agent/eval/capture.ts)), its cases and checks.
 - [scripts/deploy-pi.ps1](scripts/deploy-pi.ps1): builds the image for the Raspberry Pi and deploys it there, with [compose.pi.yaml](compose.pi.yaml).
 
 ## Development
 
 - `npm test`: unit tests, plus the graph with a fake thermostat and a fake model, plus the exact request sent to Claude. `readme-diagram.test.ts` fails when the diagram in "How a tick works" no longer matches the graph: after changing nodes or edges in [graph.ts](packages/agent/src/graph.ts), regenerate it with `drawMermaid()` and re-add the edge labels.
-- `npm run typecheck`, `npm run build`.
+- `npm run typecheck` (the eval's code too), `npm run build`.
+- `npm run eval`: the decisions against the real model (see "Evaluating the decisions"). Not part of `npm test`: it costs API calls.
 
 Notes:
 - Claude Opus 5.5 rejects forced tool use. LangChain's default structured output for it forces a tool call, so [decider.ts](packages/agent/src/decider.ts) uses `providerStrategy` (Claude's native structured outputs) instead. `decider.test.ts` checks the request.

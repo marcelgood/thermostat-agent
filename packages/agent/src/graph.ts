@@ -11,7 +11,7 @@
  */
 import { Annotation, END, START, StateGraph, type BaseCheckpointSaver } from "@langchain/langgraph";
 import type { Config } from "./config.js";
-import type { Decider, Decision } from "./decider.js";
+import type { Decider, Decision, Situation } from "./decider.js";
 import { gate, guard, inputsKey, isManualOverride, sameSetpoint, type GuardResult } from "./policy.js";
 import { localTime } from "./schedule.js";
 import type { ToolPort } from "./tools.js";
@@ -88,6 +88,11 @@ export interface Tick {
   weather?: CurrentWeather;
   forecast?: unknown;
   decision?: StoredDecision;
+  /**
+   * What the model was sent, on a tick that asked it (not when the last decision was reused).
+   * It goes into the decision log, so the eval harness can replay the tick (packages/agent/eval).
+   */
+  situation?: Situation;
   /** True when the last decision was reused instead of asking the model. */
   decisionReused?: boolean;
   guard?: GuardResult;
@@ -239,7 +244,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
       indoorCelsius: s.tick.status!.ambientCelsius,
       indoorHumidityPercent: s.tick.status!.humidityPercent,
     };
-    const decision = await decide({
+    const situation: Situation = {
       localTime: s.tick.localTime!,
       location: location.displayName,
       latitude: location.latitude,
@@ -251,9 +256,10 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
         prevAge <= PREVIOUS_DECISION_MAX_AGE_MINUTES && {
           previousDecision: { minutesAgo: prevAge, offsetCelsius: prev.offsetCelsius, reasoning: prev.reasoning, basedOn: prev.basedOn },
         }),
-    });
+    };
+    const decision = await decide(situation);
     const stored: StoredDecision = { ...decision, at: s.tick.now, inputsKey: key(s), basedOn };
-    return { lastDecision: stored, tick: { ...s.tick, decision: stored, decisionReused: false } };
+    return { lastDecision: stored, tick: { ...s.tick, decision: stored, situation, decisionReused: false } };
   };
 
   /** Turns the offset into a safe target and decides whether to write it (see guard() in policy.ts). */

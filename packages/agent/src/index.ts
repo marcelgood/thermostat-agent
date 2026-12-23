@@ -13,21 +13,12 @@
 import { mkdirSync } from "node:fs";
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import cron from "node-cron";
-import { loadConfig, type Config } from "./config.js";
+import { loadConfig } from "./config.js";
 import { claudeDecider } from "./decider.js";
-import { buildGraph, runTick, type Location, type TickGraph } from "./graph.js";
+import { buildGraph, runTick, type TickGraph } from "./graph.js";
 import { describeTick, tickRecord, writeLog } from "./log.js";
 import { checkpointFile, configFile, dataDir, decisionLogFile, loadEnv } from "./paths.js";
-import { connectMcp, type ToolPort } from "./tools.js";
-
-/**
- * The home's coordinates and timezone: from locationOverride if set, otherwise by geocoding the
- * address through the MCP server (cached there, so this only goes online when the address changes).
- */
-async function resolveLocation(cfg: Config, tools: ToolPort): Promise<Location> {
-  if (cfg.locationOverride) return { ...cfg.locationOverride, displayName: "(location from locationOverride)" };
-  return tools.call<Location>("resolve_location", cfg.address);
-}
+import { connectMcp, resolveLocation } from "./tools.js";
 
 /**
  * Runs one tick and logs its outcome. A failing tick (Homebridge unreachable, an API error) is

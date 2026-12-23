@@ -1,0 +1,76 @@
+{
+  "description": "storm-night with the room at 22.6 °C, 2.1 °C above the setpoint: something other than the heating warms it, so the prompt says no raise.",
+  "expect": {
+    "max": 0
+  },
+  "situation": {
+    "localTime": "Wed 21:00",
+    "thermostat": {
+      "displayName": "Living Room",
+      "connectivity": "ONLINE",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 20.5,
+      "ambientCelsius": 22.6,
+      "humidityPercent": 44,
+      "hvacStatus": "OFF"
+    },
+    "currentWeather": {
+      "time": "2026-12-16T21:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 3,
+      "apparentTemperatureCelsius": -1.8,
+      "relativeHumidityPercent": 93,
+      "precipitationMm": 1.6,
+      "rainMm": 1.6,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 63,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 30,
+      "windDirectionDegrees": 240,
+      "windGustsKmh": 52,
+      "shortwaveRadiationWm2": 0,
+      "isDay": false
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-12-16T22:00",
+          "temperatureCelsius": 3,
+          "apparentTemperatureCelsius": -1.9,
+          "precipitationProbabilityPercent": 85,
+          "precipitationMm": 1.8,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 31,
+          "windGustsKmh": 54,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-12-16T23:00",
+          "temperatureCelsius": 2.5,
+          "apparentTemperatureCelsius": -2.1,
+          "precipitationProbabilityPercent": 85,
+          "precipitationMm": 1.2,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 29,
+          "windGustsKmh": 50,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-12-17T00:00",
+          "temperatureCelsius": 2.5,
+          "apparentTemperatureCelsius": -1.9,
+          "precipitationProbabilityPercent": 85,
+          "precipitationMm": 0.8,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 27,
+          "windGustsKmh": 46,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    }
+  }
+}
