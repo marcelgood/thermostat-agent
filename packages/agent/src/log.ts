@@ -98,6 +98,10 @@ const signed = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
 const known = <T>(v: T | null | undefined, f: (v: T) => string) => (v === null || v === undefined ? null : f(v));
 const joined = (parts: (string | null)[]) => parts.filter((p) => p !== null).join(", ");
 
+/** What the heating is doing, in words: the thermostat reports OFF, HEATING or COOLING. */
+const HVAC_TEXT: Record<string, string> = { OFF: "heating off", HEATING: "heating on", COOLING: "cooling on" };
+const hvacText = (status: string) => HVAC_TEXT[status] ?? status.toLowerCase();
+
 /**
  * The tick for people: a headline (the summary) and, indented below it, what the agent saw and
  * why it decided as it did. This is what stdout (`docker compose logs`) shows.
@@ -112,7 +116,7 @@ export function describeTick(s: GraphState): string {
         joined([
           known(th.ambientCelsius, (c) => `${c} °C`),
           known(th.humidityPercent, (h) => `${h} % humidity`),
-          known(th.hvacStatus, (h) => `heating ${h.toLowerCase()}`),
+          known(th.hvacStatus, hvacText),
           known(th.heatSetpointCelsius, (c) => `setpoint ${c} °C`),
           `${th.mode}${th.eco !== "OFF" ? `, Eco ${th.eco}` : ""}`,
           th.occupancy.toLowerCase(),

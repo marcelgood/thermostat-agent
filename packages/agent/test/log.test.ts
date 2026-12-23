@@ -53,4 +53,10 @@ describe("describeTick", () => {
       "Sun 22:09  paused: outside the schedule\n  Inside:  21 °C, 52 % humidity, heating off, setpoint 21 °C, HEAT, occupied",
     );
   });
+  it("says whether the heating is on in words", () => {
+    const inside = (hvacStatus: string) => describeTick(state({ status: { ...status, hvacStatus } })).split("\n")[1];
+    expect(inside("HEATING")).toContain(", heating on, ");
+    expect(inside("COOLING")).toContain(", cooling on, ");
+    expect(inside("OFF")).toContain(", heating off, ");
+  });
 });
