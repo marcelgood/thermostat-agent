@@ -41,6 +41,17 @@ export interface Situation {
   thermostat: unknown;
   currentWeather: unknown;
   forecast: unknown;
+  /**
+   * The model's last answer, if it is recent, with the readings it was made for. With it, the
+   * model keeps its offset when the readings have barely changed, instead of deciding a
+   * borderline case afresh (and differently) each time.
+   */
+  previousDecision?: {
+    minutesAgo: number;
+    offsetCelsius: number;
+    reasoning: string;
+    basedOn: unknown;
+  };
 }
 
 /** Returns the model's decision for a situation. */

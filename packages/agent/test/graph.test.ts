@@ -114,6 +114,25 @@ describe("tick graph", () => {
     expect(f.home.sets).toEqual([21.5, 20.5]);
   });
 
+  it("shows the model its previous answer and the readings it was based on, while recent", async () => {
+    f.home.weather = stormy;
+    const g = graph();
+    await runTick(g, at("12:00"));
+    expect(d.seen[0]!.previousDecision).toBeUndefined();
+    f.home.weather = calm;
+    await runTick(g, at("12:40"));
+    expect(d.seen[1]!.previousDecision).toEqual({
+      minutesAgo: 40,
+      offsetCelsius: 1,
+      reasoning: "windy and wet",
+      basedOn: { weather: stormy, indoorCelsius: 20.3, indoorHumidityPercent: 45 },
+    });
+    // Too long ago to say much about the current conditions.
+    f.home.weather = stormy;
+    await runTick(g, at("19:00"));
+    expect(d.seen[2]!.previousDecision).toBeUndefined();
+  });
+
   it("asks the model again once the last decision is too old", async () => {
     const g = graph();
     await runTick(g, at("12:00"));
@@ -178,7 +197,7 @@ describe("tick graph", () => {
     await runTick(g, at("12:00")); // 21.5, still on the thermostat
     f.home.weather = calm; // the model now wants 20.5
     const s = await runTick(g, at("12:20"));
-    expect(s.tick.guard).toMatchObject({ action: "keep", reason: expect.stringContaining("last change 20 min ago") });
+    expect(s.tick.guard).toMatchObject({ action: "keep", reason: expect.stringContaining("the last change was 20 min ago") });
     expect(f.home.sets).toEqual([21.5]);
   });
 

@@ -61,7 +61,15 @@ export interface StoredDecision extends Decision {
   at: string;
   /** inputsKey() of the readings at the time; a later tick with the same key can reuse it. */
   inputsKey: string;
+  /** The readings it was made for, shown to the model with the next decision (absent in older state). */
+  basedOn?: { weather: CurrentWeather; indoorCelsius: number | null; indoorHumidityPercent: number | null };
 }
+
+/**
+ * The last decision is shown to the model for this long. After a longer gap (overnight, a long
+ * pause), the conditions it was made for say little about the current ones.
+ */
+const PREVIOUS_DECISION_MAX_AGE_MINUTES = 6 * 60;
 
 /**
  * One tick's working data and outcome. runTick() passes a fresh one in every time, so nothing
@@ -224,6 +232,13 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
 
   /** Asks the model for an offset, giving it everything read so far, and remembers the answer. */
   const decideNode = async (s: GraphState) => {
+    const prev = s.lastDecision;
+    const prevAge = prev ? Math.round((now(s).getTime() - new Date(prev.at).getTime()) / 60_000) : Infinity;
+    const basedOn = {
+      weather: s.tick.weather!,
+      indoorCelsius: s.tick.status!.ambientCelsius,
+      indoorHumidityPercent: s.tick.status!.humidityPercent,
+    };
     const decision = await decide({
       localTime: s.tick.localTime!,
       location: location.displayName,
@@ -232,8 +247,12 @@ export function buildGraph({ config, location, tools, decide, checkpointer }: Gr
       thermostat: s.tick.status,
       currentWeather: s.tick.weather,
       forecast: s.tick.forecast,
+      ...(prev?.basedOn &&
+        prevAge <= PREVIOUS_DECISION_MAX_AGE_MINUTES && {
+          previousDecision: { minutesAgo: prevAge, offsetCelsius: prev.offsetCelsius, reasoning: prev.reasoning, basedOn: prev.basedOn },
+        }),
     });
-    const stored: StoredDecision = { ...decision, at: s.tick.now, inputsKey: key(s) };
+    const stored: StoredDecision = { ...decision, at: s.tick.now, inputsKey: key(s), basedOn };
     return { lastDecision: stored, tick: { ...s.tick, decision: stored, decisionReused: false } };
   };
 
