@@ -87,6 +87,25 @@ describe("tick graph", () => {
     expect(d.seen).toHaveLength(0);
   });
 
+  it("gives the model how fast the heating warms the house, when it has been measured", async () => {
+    const response = { houseWarm: { hoursPerDegree: 1.3, runs: 2, lastRun: "2027-01-12" } };
+    const asked: Date[] = [];
+    const g = buildGraph({
+      config: baseConfig,
+      location,
+      tools: f.tools,
+      decide: d.decide,
+      checkpointer: new MemorySaver(),
+      heatingResponse: (now) => (asked.push(now), response),
+    });
+    await runTick(g, at("12:00"));
+    expect(d.seen[0]!.heatingResponse).toEqual(response);
+    expect(asked).toEqual([at("12:00")]); // the tick's time, not the clock
+    // Without a measurement, the field is left out.
+    await runTick(graph(), at("12:00"));
+    expect(d.seen[1]).not.toHaveProperty("heatingResponse");
+  });
+
   it("raises the setpoint in a storm, then reuses the decision while nothing changes", async () => {
     f.home.weather = stormy;
     const g = graph();

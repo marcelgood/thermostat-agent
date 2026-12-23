@@ -81,6 +81,21 @@ describe("claudeDecider", () => {
     expect(JSON.stringify(fake.requests[1]!.messages)).toContain("tool_result");
   });
 
+  it("puts the measured heating response into the prompt's sentence, not the message", async () => {
+    const fake = fakeAnthropic([
+      message([{ type: "text", text: JSON.stringify(answer) }], "end_turn"),
+      message([{ type: "text", text: JSON.stringify(answer) }], "end_turn"),
+    ]);
+    const decide = claudeDecider(config, fakeTools([]), { createClient: fake.createClient });
+    await decide(situation);
+    await decide({ ...situation, heatingResponse: { afterLongOff: { hoursPerDegree: 3.3, runs: 2, lastRun: "2026-12-23" } } });
+    const [plain, measured] = fake.requests.map((r) => JSON.stringify(r.system));
+    expect(plain).toContain("about 2 to 3 hours to raise the room by 1 °C, and about 1 hour once the house is warm");
+    // Rounded to the half hour; the group without runs keeps its estimate.
+    expect(measured).toContain("about 3.5 hours to raise the room by 1 °C, and about 1 hour once the house is warm");
+    expect(JSON.stringify(fake.requests[1]!.messages)).not.toContain("heatingResponse");
+  });
+
   it("doesn't send the fallback beta for models without server-side fallbacks", async () => {
     const fake = fakeAnthropic([message([{ type: "text", text: JSON.stringify(answer) }], "end_turn")]);
     await claudeDecider({ ...config, model: "claude-haiku-5-5" }, fakeTools([]), { createClient: fake.createClient })(situation);

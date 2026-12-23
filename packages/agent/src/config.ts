@@ -66,6 +66,12 @@ export const ConfigSchema = z
      * the model needs to see that far ahead.
      */
     forecastHours: z.number().int().min(1).max(12).default(6),
+    /**
+     * The date (YYYY-MM-DD) the heating equipment last changed, e.g. a new water heater. How fast
+     * the heating warms the house is learned from the decision log (heating.ts); runs before this
+     * date are ignored.
+     */
+    heatingChangedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use "YYYY-MM-DD", e.g. "2025-08-15"').optional(),
     /** Log what the agent would do, without changing the thermostat. --live / --dry-run override it. */
     dryRun: z.boolean().default(true),
     /** The Claude model that makes the decisions. */

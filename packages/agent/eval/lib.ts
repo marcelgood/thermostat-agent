@@ -35,6 +35,7 @@ export const CaseSchema = z.object({
     thermostat: z.unknown(),
     currentWeather: z.unknown(),
     forecast: z.unknown(),
+    heatingResponse: z.unknown().optional(),
     previousDecision: z
       .object({ minutesAgo: z.number(), offsetCelsius: z.number(), reasoning: z.string(), basedOn: z.unknown() })
       .optional(),
@@ -80,6 +81,7 @@ export function toSituation(c: EvalCase, location: Location): Situation {
     thermostat: c.situation.thermostat,
     currentWeather: c.situation.currentWeather,
     forecast: c.situation.forecast,
+    ...(c.situation.heatingResponse !== undefined && { heatingResponse: c.situation.heatingResponse as Situation["heatingResponse"] }),
     ...(c.situation.previousDecision && { previousDecision: c.situation.previousDecision }),
   };
 }

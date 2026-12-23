@@ -51,7 +51,7 @@ graph TD;
 3. **Eco.** The Nest goes into Eco when it hasn't sensed motion for a while, so it can do that while somebody is home but hasn't walked past it. It also notices people coming home later than the occupancy switch does. So whenever the occupancy switch says somebody is home and the Nest is in Eco, **exitEco** turns Eco off, within the schedule only (in a dry run it only logs that it would). The Nest goes back to a setpoint of its own, which the next tick adopts as its reference, as on a first run. Without an occupancy switch, the agent can't tell, so it never turns Eco off and pauses while Eco is on, as before.
 4. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
 5. **readWeather** gets the current weather and a 6-hour forecast. If nothing that matters has changed since the last decision and that decision is under 2 h old, the agent reuses it instead of asking Claude again. "Nothing that matters" means the readings are still in the same coarse steps (wind, rain, cloud, sun, outdoor and indoor temperature, humidity). Each threshold the prompt names (wind at 15 and 25 km/h, gusts at 40, cold below 5 °C, mild above 15 °C, strong sun above 300 W/m², a room 1 °C above the setpoint) is a step edge, so crossing one always asks Claude again. The thresholds are defined once, in `THRESHOLDS` in [policy.ts](packages/agent/src/policy.ts), and the prompt quotes them from there.
-6. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It also gets its previous answer, if that is under 6 h old, with the readings that answer was based on, and keeps that offset unless the conditions have really changed. Otherwise, a borderline evening (7 °C, calm) can get +0.5 one tick and +0 the next. The prompt tells it the heating is slow (hydronic forced air, hours per degree), so a room still catching up to the setpoint is no reason to raise the offset, and a change in the weather that passes within an hour or two isn't worth following. It can call the read-only tools (for example for a longer forecast). It never gets the tools that set the temperature or turn Eco off.
+6. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It also gets its previous answer, if that is under 6 h old, with the readings that answer was based on, and keeps that offset unless the conditions have really changed. Otherwise, a borderline evening (7 °C, calm) can get +0.5 one tick and +0 the next. The prompt tells it the heating is slow (hydronic forced air, with the hours per degree learned from the log: see "How fast the heating warms the house"), so a room still catching up to the setpoint is no reason to raise the offset, and a change in the weather that passes within an hour or two isn't worth following. It can call the read-only tools (for example for a longer forecast). It never gets the tools that set the temperature or turn Eco off.
 7. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to 0.5 °C, ignores changes under 0.5 °C, and allows at most one change every 40 minutes. If something else (usually the Nest's own schedule) has undone the last change, it doesn't count.
 8. **apply** sets the new setpoint through Homebridge (or only logs it in a dry run).
 
@@ -146,6 +146,7 @@ Then start the agent with `docker compose up -d`. The commands in the table abov
 | `manualOverrideHoldMinutes` | 180 | How long a manual change is left alone. |
 | `maxDecisionAgeMinutes` | 120 | Ask Claude again after this long, even if the weather hasn't changed. |
 | `forecastHours` | 6 | Forecast hours included with each decision. The heating takes hours to warm the house, so Claude needs to see that far ahead. |
+| `heatingChangedOn` | none | The date (`"YYYY-MM-DD"`) the heating equipment last changed, e.g. a new water heater: warm-up runs before it are ignored. |
 | `dryRun` | true | Log only. |
 | `model` / `effort` | `claude-opus-5-5` / `low` | The Claude model, and how much it thinks (`low` is plenty for this). |
 
@@ -162,6 +163,20 @@ Sun 22:09  would set 21 → 21.5 °C (dry run) (offset +1 °C)
 ```
 
 It also appends one JSON line per tick to `data/decisions.log`, for going through afterwards. Its `summary` field is the first line above. The rest of the line records what it saw, Claude's offset and reasoning, everything Claude was sent (`situation`, when it was asked), the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set`, `eco-off`, `would-turn-eco-off` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
+
+## How fast the heating warms the house
+
+The prompt tells Claude how long the heating takes to raise the room by 1 °C, after a cold night and once the house is warm. The agent learns both from the decision log ([heating.ts](packages/agent/src/heating.ts)): every tick logs the indoor temperature and whether the heating is running, paused ticks included.
+
+- **A warm-up run** is a stretch of ticks with the heating running. The Nest reports the indoor temperature in 0.5 °C steps, so a run is measured between the ticks where the reading goes up: between the first and the last, the room warmed by exactly that many steps. A run needs at least two steps up. Runs where the reading goes down, or with a gap in the ticks (a restart), don't count.
+- **Two groups:** a run that starts after the heating has been off for 6 hours or more (usually the night setback, when the walls and furniture have cooled too), and the rest ("once the house is warm").
+- **The average** weighs recent runs more (a half-life of 6 weeks) and ignores runs older than 6 months, so it follows the equipment as it ages. After a known change, set `heatingChangedOn` in the config to ignore the runs before it.
+- **In the prompt:** a group needs two runs before its number replaces the fixed estimate (2 to 3 hours after a cold night, 1 hour once warm). The number is rounded to the half hour, so the prompt only changes when the measurement really moves.
+- **At startup** the agent reads the whole log, so it starts with everything measured so far; after that, each tick is added as it is logged.
+
+Sun through the windows warms the room too, so sunny runs make the heating look a little faster than it is. The runs record the outdoor temperature, but the average doesn't separate cold days from mild ones yet.
+
+The numbers travel to the decider in the situation (`heatingResponse`), which puts them into the prompt's sentence rather than the message. As data in the message, they shifted borderline answers in the eval. Captured eval cases keep them, so a case replays with the numbers it was decided with.
 
 ## Evaluating the decisions
 
@@ -184,7 +199,7 @@ Each case is reported as `ok` (the same answer every time, in range), `VARIES` (
 
 - **Same request as production.** The eval uses `config/config.json` (so the same prompt, model and effort as the agent) and the MCP server's tool definitions. The tools answer from the case, though, so nothing reads Homebridge or today's weather, and a case gives the same input every time.
 - **Reports** go to `data/eval/`, one JSON file per run. Each run is compared with the previous report: the output lists the cases whose answers changed, and whether the prompt, model or effort changed in between.
-- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so the 15 starter cases × 5 runs is about as many calls as the agent makes in a few days.
+- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so all the cases × 5 runs (18 cases so far) is about as many calls as the agent makes in a few days.
 - **Real cases.** Each tick that asks Claude records in `data/decisions.log` what it sent (`situation`), and `npm run eval:capture` turns it into a case without the location. Ticks logged before that, and ticks that reused a decision, have none. Add `expect` once you know what the answer should have been, for example after someone changed the setpoint by hand. To get the Pi's log: `ssh pi@homebridge.local "docker exec thermostat-agent cat /app/data/decisions.log" > data/pi-decisions.log`.
 
 ## Cost
@@ -194,7 +209,7 @@ Claude is only asked when the weather has changed noticeably or the last answer 
 ## Layout
 
 - [packages/mcp-server](packages/mcp-server): the MCP server (stdio). Tools: `get_thermostat_status` (with occupancy), `set_heat_setpoint`, `exit_eco_mode`, `resolve_location`, `get_current_weather`, `get_weather_forecast`. The agent starts it as a child process. It can also be used from any MCP client, e.g. `npx @modelcontextprotocol/inspector node packages/mcp-server/dist/index.js`.
-- [packages/agent](packages/agent): the LangGraph workflow ([graph.ts](packages/agent/src/graph.ts)), the rules ([policy.ts](packages/agent/src/policy.ts), [schedule.ts](packages/agent/src/schedule.ts)), and the Claude agent ([decider.ts](packages/agent/src/decider.ts)).
+- [packages/agent](packages/agent): the LangGraph workflow ([graph.ts](packages/agent/src/graph.ts)), the rules ([policy.ts](packages/agent/src/policy.ts), [schedule.ts](packages/agent/src/schedule.ts)), how fast the heating warms the house ([heating.ts](packages/agent/src/heating.ts)), and the Claude agent ([decider.ts](packages/agent/src/decider.ts)).
 - [packages/agent/eval](packages/agent/eval): the eval harness ([run.ts](packages/agent/eval/run.ts), [capture.ts](packages/agent/eval/capture.ts)), its cases and checks.
 - [scripts/deploy-pi.ps1](scripts/deploy-pi.ps1): builds the image for the Raspberry Pi and deploys it there, with [compose.pi.yaml](compose.pi.yaml).
 

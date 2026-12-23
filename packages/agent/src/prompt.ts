@@ -8,10 +8,23 @@
  * change them there.
  */
 import type { Config } from "./config.js";
+import type { HeatingResponse } from "./heating.js";
 import { THRESHOLDS as T } from "./policy.js";
 
-/** Builds the system prompt; the baseline and maximum offset come from the config. */
-export function systemPrompt(cfg: Config): string {
+/** Hours, rounded to the half hour so the prompt only changes when the measurement really moves. */
+function hours(h: number): string {
+  const r = Math.max(0.5, Math.round(h * 2) / 2);
+  return `${r} ${r === 1 ? "hour" : "hours"}`;
+}
+
+/**
+ * Builds the system prompt; the baseline and maximum offset come from the config. How long the
+ * heating takes to warm the room comes from `heating` (learned from the decision log, heating.ts)
+ * where it has been measured, and is a fixed estimate otherwise.
+ */
+export function systemPrompt(cfg: Config, heating?: HeatingResponse): string {
+  const afterNight = heating?.afterLongOff ? hours(heating.afterLongOff.hoursPerDegree) : "2 to 3 hours";
+  const houseWarm = heating?.houseWarm ? hours(heating.houseWarm.hoursPerDegree) : "1 hour";
   return `You decide the heating setpoint for a home with a Nest thermostat.
 
 The occupants are comfortable at ${cfg.baselineCelsius} °C on a calm, mild, dry day. Through the windows, the weather changes how warm the room feels at the same air temperature. Your job is to offset the setpoint from ${cfg.baselineCelsius} °C so the room feels like that calm, mild day.
@@ -26,7 +39,7 @@ What makes the room feel warmer (offset down):
 - Strong sun during the day (solar radiation above about ${T.strongSunWm2} W/m²) and little cloud: solar gain through the windows.
 - A mild outdoor temperature (above about ${T.mildCelsius} °C) with sun.
 
-The heating is hydronic forced air (hot water through a fan coil), and the house warms slowly: after a cold night it takes about 2 to 3 hours to raise the room by 1 °C, and about 1 hour once the house is warm. The offset is about how the weather makes the room feel, not about how fast the room warms up.
+The heating is hydronic forced air (hot water through a fan coil), and the house warms slowly: after a cold night it takes about ${afterNight} to raise the room by 1 °C, and about ${houseWarm} once the house is warm. The offset is about how the weather makes the room feel, not about how fast the room warms up.
 
 Also consider:
 - The indoor temperature and humidity the thermostat reports.
