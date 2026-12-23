@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ScheduleSchema } from "../src/config.js";
-import { gate, guard, inputsKey, isManualOverride, roundToHalf } from "../src/policy.js";
+import { gate, guard, inputsKey, isManualOverride, roundToHalf, THRESHOLDS } from "../src/policy.js";
 
 const cfg = {
   baselineCelsius: 20.5,
@@ -134,12 +134,35 @@ describe("gate", () => {
 
 describe("inputsKey", () => {
   const w = { temperatureCelsius: 9.4, windSpeedKmh: 14.5, windGustsKmh: 39.6, cloudCoverPercent: 100, precipitationMm: 0.1, shortwaveRadiationWm2: 0, isDay: false };
-  const k = (over = {}) => inputsKey({ weather: { ...w, ...over }, indoorCelsius: 20.4, indoorHumidityPercent: 45 });
+  const k = (over = {}, indoorCelsius = 20.4, setpointCelsius: number | null = 20.5) =>
+    inputsKey({ weather: { ...w, ...over }, indoorCelsius, indoorHumidityPercent: 45, setpointCelsius });
   it("ignores small changes", () => {
-    expect(k({ temperatureCelsius: 9.8, windSpeedKmh: 15.5 })).toBe(k());
+    expect(k({ temperatureCelsius: 9.8, windSpeedKmh: 11, windGustsKmh: 36 })).toBe(k());
+    expect(k({}, 20.6)).toBe(k());
   });
   it("changes when rain starts or the wind picks up", () => {
     expect(k({ precipitationMm: 1 })).not.toBe(k());
     expect(k({ windGustsKmh: 60 })).not.toBe(k());
+  });
+  it("changes whenever a reading crosses one of the prompt's thresholds", () => {
+    const T = THRESHOLDS;
+    const crossings: [string, number][] = [
+      ["windSpeedKmh", T.windLittleKmh],
+      ["windSpeedKmh", T.windNoticeableKmh],
+      ["windGustsKmh", T.windLittleKmh],
+      ["windGustsKmh", T.windNoticeableKmh],
+      ["windGustsKmh", T.gustsStrongKmh],
+      ["temperatureCelsius", T.coldCelsius],
+      ["temperatureCelsius", T.mildCelsius],
+      ["shortwaveRadiationWm2", T.strongSunWm2],
+    ];
+    for (const [field, threshold] of crossings) {
+      expect(k({ [field]: threshold - 0.1 }), `${field} at ${threshold}`).not.toBe(k({ [field]: threshold }));
+    }
+  });
+  it("changes when the room becomes warm enough for the warm-room rule", () => {
+    // 21.4 and 21.5 °C are in the same indoor step; only the warm-room rule tells them apart.
+    expect(k({}, 21.4)).not.toBe(k({}, 21.5));
+    expect(k({}, 21.5, null)).toBe(k({}, 21.4, null));
   });
 });

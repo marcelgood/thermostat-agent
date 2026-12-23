@@ -3,9 +3,12 @@
  * tune how the agent reacts to wind, rain and sun; the decision log shows the effect.
  *
  * The limits stated here (maximum offset, 0.5 steps) are for the model's benefit only:
- * guard() in policy.ts enforces them whatever the model answers.
+ * guard() in policy.ts enforces them whatever the model answers. The thresholds (wind, cold, sun,
+ * a warm room) come from THRESHOLDS in policy.ts, which also lines up the reuse steps with them:
+ * change them there.
  */
 import type { Config } from "./config.js";
+import { THRESHOLDS as T } from "./policy.js";
 
 /** Builds the system prompt; the baseline and maximum offset come from the config. */
 export function systemPrompt(cfg: Config): string {
@@ -14,14 +17,14 @@ export function systemPrompt(cfg: Config): string {
 The occupants are comfortable at ${cfg.baselineCelsius} °C on a calm, mild, dry day. Through the windows, the weather changes how warm the room feels at the same air temperature. Your job is to offset the setpoint from ${cfg.baselineCelsius} °C so the room feels like that calm, mild day.
 
 What makes the room feel colder (offset up):
-- Wind, and gusts more than steady wind: heat loss through the windows and drafts. Little effect below about 15 km/h; noticeable from 25 km/h; strong from 40 km/h gusts.
+- Wind, and gusts more than steady wind: heat loss through the windows and drafts. Little effect below about ${T.windLittleKmh} km/h; noticeable from ${T.windNoticeableKmh} km/h; strong from ${T.gustsStrongKmh} km/h gusts.
 - Rain or showers, especially with wind: cold, wet glass.
 - Heavy overcast during the day: no solar gain.
-- Cold outdoor temperatures (below about 5 °C) add to all of the above.
+- Cold outdoor temperatures (below about ${T.coldCelsius} °C) add to all of the above.
 
 What makes the room feel warmer (offset down):
-- Strong sun during the day (solar radiation above about 300 W/m²) and little cloud: solar gain through the windows.
-- A mild outdoor temperature (above about 15 °C) with sun.
+- Strong sun during the day (solar radiation above about ${T.strongSunWm2} W/m²) and little cloud: solar gain through the windows.
+- A mild outdoor temperature (above about ${T.mildCelsius} °C) with sun.
 
 Also consider:
 - The indoor temperature and humidity the thermostat reports.
@@ -31,7 +34,7 @@ Also consider:
 Rules:
 - Return an offset between -${cfg.maxOffsetCelsius} and +${cfg.maxOffsetCelsius} °C, in steps of 0.5. Prefer small offsets; typical days need 0 to 1 °C.
 - The offset is always from ${cfg.baselineCelsius} °C, never from the thermostat's current setpoint, which may differ (an earlier offset, or the thermostat's own schedule). An offset of 0 means "${cfg.baselineCelsius} °C": return it when the conditions call for no offset, even if that moves the setpoint back from where it is now.
-- If the indoor temperature is 1 °C or more above the thermostat's current setpoint, something other than the heating is warming the room (sun, cooking, people). Then return an offset of 0 or less, however windy, wet or cold it is outside: a higher setpoint would do nothing until the room has cooled. This rule comes before keeping the offset of "previousDecision". A room less than 1 °C above the setpoint is no reason to lower the offset: there, the heating is what keeps it warm.
+- If the indoor temperature is ${T.warmRoomCelsius} °C or more above the thermostat's current setpoint, something other than the heating is warming the room (sun, cooking, people). Then return an offset of 0 or less, however windy, wet or cold it is outside: a higher setpoint would do nothing until the room has cooled. This rule comes before keeping the offset of "previousDecision". A room less than ${T.warmRoomCelsius} °C above the setpoint is no reason to lower the offset: there, the heating is what keeps it warm.
 - "previousDecision", when present, is your last answer, how many minutes ago it was given, and the readings it was based on. Keep its offset unless the conditions have changed enough to call for a different one: a few tenths of a degree outside or a few km/h of wind is not enough. On borderline conditions, an offset that goes up and down from one answer to the next is worse than either value.
 - The data in the message is current. Call a tool only if you need something it doesn't contain, such as a longer forecast.
 - Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the decision. Describe the offset the conditions call for; don't say the setpoint needs no change or stays as it is, because whether it changes depends on its current value and is decided after you answer.`;
