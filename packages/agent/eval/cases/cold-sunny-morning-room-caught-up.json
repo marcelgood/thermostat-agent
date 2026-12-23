@@ -1,0 +1,101 @@
+{
+  "description": "cold-sunny-morning-catching-up with the room already at the 21 °C setpoint and the heating off: the same weather, so the same offset.",
+  "situation": {
+    "localTime": "Wed 11:00",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 21,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 21,
+      "humidityPercent": 48,
+      "hvacStatus": "OFF"
+    },
+    "currentWeather": {
+      "time": "2026-01-14T11:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 9.5,
+      "apparentTemperatureCelsius": 7.5,
+      "relativeHumidityPercent": 65,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 0,
+      "cloudCoverPercent": 0,
+      "windSpeedKmh": 3,
+      "windDirectionDegrees": 90,
+      "windGustsKmh": 14,
+      "shortwaveRadiationWm2": 460,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-14T11:00",
+          "temperatureCelsius": 9.5,
+          "apparentTemperatureCelsius": 7.5,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 0,
+          "windSpeedKmh": 3,
+          "windGustsKmh": 14,
+          "shortwaveRadiationWm2": 440
+        },
+        {
+          "time": "2026-01-14T12:00",
+          "temperatureCelsius": 10.5,
+          "apparentTemperatureCelsius": 8,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 0,
+          "windSpeedKmh": 6,
+          "windGustsKmh": 10,
+          "shortwaveRadiationWm2": 500
+        },
+        {
+          "time": "2026-01-14T13:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 9,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 75,
+          "windSpeedKmh": 6,
+          "windGustsKmh": 10,
+          "shortwaveRadiationWm2": 510
+        }
+      ]
+    },
+    "previousDecision": {
+      "minutesAgo": 20,
+      "offsetCelsius": 0.5,
+      "reasoning": "It is a calm, clear morning at about 8 °C with no rain, and the room is still heating at 20 °C. The sun is stronger now at 420 W/m² and the forecast says it will keep rising, which partly makes up for the cold, but this is not enough change since the last answer to drop the +0.5 °C offset yet.",
+      "basedOn": {
+        "weather": {
+          "time": "2026-01-14T10:30",
+          "timezone": "America/Los_Angeles",
+          "temperatureCelsius": 8.5,
+          "apparentTemperatureCelsius": 6,
+          "relativeHumidityPercent": 70,
+          "precipitationMm": 0,
+          "rainMm": 0,
+          "showersMm": 0,
+          "snowfallCm": 0,
+          "weatherCode": 0,
+          "cloudCoverPercent": 0,
+          "windSpeedKmh": 4,
+          "windDirectionDegrees": 140,
+          "windGustsKmh": 14,
+          "shortwaveRadiationWm2": 420,
+          "isDay": true
+        },
+        "indoorCelsius": 20,
+        "indoorHumidityPercent": 48
+      }
+    }
+  }
+}
