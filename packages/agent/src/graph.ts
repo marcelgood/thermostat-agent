@@ -84,6 +84,8 @@ export interface Tick {
   now: string;
   /** e.g. "Sun 22:05", in the home's timezone. */
   localTime?: string;
+  /** When a manual change is being held: until when, like localTime. */
+  holdUntilLocal?: string;
   status?: ThermostatStatus;
   /** Why the tick stopped without changing anything (off, Eco, schedule, hold, manual change). */
   paused?: string;
@@ -164,12 +166,21 @@ export interface GraphDeps {
  */
 export function buildGraph({ config, location, tools, decide, checkpointer, heatingResponse }: GraphDeps) {
   const now = (s: GraphState) => new Date(s.tick.now);
+  const localLabel = (at: Date) => localTime(at, location.timezone).label;
   const unit = (s: GraphState) => s.tick.status?.temperatureUnit ?? "CELSIUS";
 
   /** Reads the thermostat through the MCP server. */
   const readThermostat = async (s: GraphState) => {
     const status = await tools.call<ThermostatStatus>("get_thermostat_status");
-    return { tick: { ...s.tick, status, localTime: localTime(now(s), location.timezone).label } };
+    const holding = s.holdUntil !== null && now(s) < new Date(s.holdUntil);
+    return {
+      tick: {
+        ...s.tick,
+        status,
+        localTime: localLabel(now(s)),
+        ...(holding && { holdUntilLocal: localLabel(new Date(s.holdUntil!)) }),
+      },
+    };
   };
 
   /**
@@ -202,7 +213,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
         ...update,
         lastAgentSetpoint: current, // adopt it: once the hold ends, this is no longer "a change"
         holdUntil: until,
-        tick: { ...s.tick, manualOverride: true, paused: `manual change to ${formatTemperature(current, unit(s))}, holding until ${until}` },
+        tick: { ...s.tick, manualOverride: true, paused: `manual change to ${formatTemperature(current, unit(s))}, holding until ${localLabel(new Date(until))}` },
       };
     }
     // First run: nothing to compare with yet, so the current setpoint becomes the reference.

@@ -152,7 +152,7 @@ export function describeTick(s: GraphState): string {
     lines.push(`  Claude${t.decisionReused ? " (earlier answer, reused)" : ""}: ${d.reasoning}`);
     if (d.factors.length) lines.push("  Factors: " + d.factors.map((f) => `${f.factor.replaceAll("_", " ")} ${signed(difference(f.effectCelsius, unit))}`).join(", "));
   }
-  if (s.holdUntil && !t.paused?.startsWith("manual change")) lines.push(`  Holding a manual change until ${s.holdUntil}`);
+  if (t.holdUntilLocal && !t.paused?.startsWith("manual change")) lines.push(`  Holding a manual change until ${t.holdUntilLocal}`);
   return lines.join("\n");
 }
 
