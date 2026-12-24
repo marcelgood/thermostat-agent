@@ -40,5 +40,11 @@
     "kind": "same",
     "a": "storm-night",
     "b": "storm-night-fahrenheit"
+  },
+  {
+    "description": "On a mild, overcast day, wind still raises the offset",
+    "kind": "notLower",
+    "a": "mild-overcast-afternoon-fresh",
+    "b": "mild-overcast-windy"
   }
 ]

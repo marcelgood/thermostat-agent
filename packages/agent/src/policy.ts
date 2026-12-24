@@ -165,6 +165,11 @@ export const THRESHOLDS = {
   gustsStrongKmh: 40,
   /** Outdoor temperatures below this are cold (°C). */
   coldCelsius: 5,
+  /**
+   * From this outdoor temperature up (°C), overcast alone is no reason to raise the offset: the
+   * occupants find the baseline fine on a calm, dry, overcast day of 12 °C.
+   */
+  overcastHarmlessCelsius: 11,
   /** Outdoor temperatures above this are mild (°C). */
   mildCelsius: 15,
   /** Solar radiation above this is strong sun (W/m²). */
@@ -216,7 +221,7 @@ export function step(x: number, size: number, anchor = 0): number {
  * when something it would care about has changed.
  *
  * The steps are laid out so that every threshold in THRESHOLDS is an edge:
- * - outdoor temperature: 2 °C, from 5 °C (so 15 °C is an edge too);
+ * - outdoor temperature: 2 °C, from 5 °C (so 11 and 15 °C are edges too);
  * - wind and gusts: 5 km/h (15, 25 and 40 are edges);
  * - sun: 100 W/m² (300 is an edge);
  * - whether the room is warm enough for the warm-room rule.
