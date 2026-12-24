@@ -89,7 +89,7 @@ Requires Node 26 (any 26.x; pinned in `.node-version` and `engines`). With nvs, 
 2. **`.env`**: copy `.env.example` to `.env` and fill in:
    - `ANTHROPIC_API_KEY`, from the Claude Console (platform.claude.com) → API keys;
    - `HOMEBRIDGE_URL` (default `http://homebridge.local:8581`), `HOMEBRIDGE_USERNAME` and `HOMEBRIDGE_PASSWORD`.
-3. **`config/config.json`**: copy `config/config.example.json` and set your address (a postal code and country are enough). It is gitignored because it holds a home address (see "Configuration" below).
+3. **`config/config.json`**: copy `config/config.example.json` (or `config/config.example.fahrenheit.json`, with the temperatures in °F) and set your address (a postal code and country are enough). It is gitignored because it holds a home address (see "Configuration" below).
 4. `npm install`, then `npm run accessories`. This signs in to Homebridge, lists the thermostats, switches and occupancy sensors, and shows what the agent will read. If the Eco switch isn't found automatically, set `HOMEBRIDGE_ECO_SWITCH_NAME` to its name; if your occupancy switch has another name, set `HOMEBRIDGE_OCCUPANCY_SWITCH_NAME`. With several thermostats, set `HOMEBRIDGE_THERMOSTAT_NAME`.
 5. `npm run once` runs one tick in a dry run: it logs what it would do and changes nothing. (`npm run once:live` runs one tick for real.)
 6. `npm start` runs on the schedule. It stays in dry-run mode until you set `"dryRun": false` in the config, or start it with `npm run start:live`.
@@ -158,9 +158,9 @@ Then set `"dryRun": false` in the Pi's `config/config.json` when you want the ag
 |---|---|---|
 | `address` | required | `postalCode` and `country` (two-letter code) are required; `street`, `city` and `state` make the location more precise. Geocoded once with OpenStreetMap Nominatim (fallback: Open-Meteo's geocoder) and cached in `data/location.json`. The timezone comes from the coordinates. |
 | `locationOverride` | none | `{ latitude, longitude, timezone }`, which skips geocoding. |
-| `baselineCelsius` | 20.5 | The comfortable setpoint on a calm, dry day. |
-| `maxOffsetCelsius` | 1.5 | The furthest the agent moves away from the baseline. |
-| `minCelsius` / `maxCelsius` | 18 / 22.5 | Hard limits. The MCP server also refuses anything outside 15–25 °C. |
+| `baselineCelsius` or `baselineFahrenheit` | 20.5 °C | The comfortable setpoint on a calm, dry day. |
+| `maxOffsetCelsius` or `maxOffsetFahrenheit` | 1.5 °C (3 °F) | The furthest the agent moves away from the baseline. |
+| `minCelsius` / `maxCelsius` or `minFahrenheit` / `maxFahrenheit` | 18 / 22.5 °C | Hard limits. The MCP server also refuses anything outside 15–25 °C (59–77 °F). |
 | `schedule` | 08:00–23:45 daily | `default`: a list of `{start, end}` windows. `overrides`: per weekday (`mon`…`sun`), e.g. `"sat": [{"start": "09:00", "end": "23:45"}]`; `[]` means not on that day. A window may run past midnight. |
 | `intervalMinutes` | 20 | How often a tick runs. |
 | `minChangeIntervalMinutes` | 40 | The shortest time between two changes. |
@@ -181,7 +181,7 @@ There is nothing to configure: the agent reads the unit from the thermostat at e
 
 Inside, everything stays in °C, as in HomeKit: Claude decides in °C steps and the code converts, so the rules and the eval's results hold for both. The other fields in `data/decisions.log` are always in °C too.
 
-The settings can be given in either unit, whatever the thermostat uses: `baselineFahrenheit`, `maxOffsetFahrenheit`, `minFahrenheit` and `maxFahrenheit` instead of the `...Celsius` ones, for example `"baselineFahrenheit": 69`.
+The settings can be given in either unit, whatever the thermostat uses: `baselineFahrenheit`, `maxOffsetFahrenheit`, `minFahrenheit` and `maxFahrenheit` instead of the `...Celsius` ones, for example `"baselineFahrenheit": 69`. [config.example.fahrenheit.json](config/config.example.fahrenheit.json) has them all.
 
 ## Logs
 
