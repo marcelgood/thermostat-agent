@@ -19,11 +19,11 @@ An AI agent that adjusts a Nest thermostat's heat setpoint to the weather. The h
 
 | Goes to | What |
 |---|---|
-| Anthropic (Claude) | The location (coordinates and the name the geocoder matched, which can include the street), the thermostat's readings, whether somebody is home, the weather, and the previous decision |
-| Open-Meteo | The coordinates |
-| OpenStreetMap Nominatim | The address in the config, once, to find the coordinates |
+| Anthropic (Claude) | The approximate location (city, region, country, and coordinates rounded to about 1 km), the thermostat's readings, whether somebody is home, the weather, and the previous decision |
+| Open-Meteo | The rounded coordinates; the postal code and country if Nominatim doesn't find them |
+| OpenStreetMap Nominatim | The postal code and country, once, to find the coordinates |
 
-A postal code and country are precise enough for the weather. Leave out the street and city if you'd rather not send them, or set `locationOverride` to rounded coordinates: then nothing goes to Nominatim, and Claude gets only those coordinates. Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks people not to submit personal data, and allows only light use; the agent looks an address up once and caches the result.
+The agent never uses a street address: a street or city in the config is ignored. With `locationOverride`, nothing goes to Nominatim, and its coordinates are rounded too. Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) allows only light use, so the agent looks a postal code up once and caches the result.
 
 Everything else stays on your machine: the settings, the state and the decision log, which records when somebody was home.
 
@@ -66,7 +66,7 @@ graph TD;
 2. **gate** pauses if any of these is true:
    - nobody is home: the occupancy switch is off;
    - the thermostat is off, offline, or not in HEAT mode;
-   - the time is outside the schedule (default 08:00–23:45, local time at the configured address);
+   - the time is outside the schedule (default 08:00–23:45, local time at the home);
    - a manual change is being held.
 3. **Eco.** The Nest goes into Eco when it hasn't sensed motion for a while, so it can do that while somebody is home but hasn't walked past it. It also notices people coming home later than the occupancy switch does. So whenever the occupancy switch says somebody is home and the Nest is in Eco, **exitEco** turns Eco off, within the schedule only (in a dry run it only logs that it would). The Nest goes back to a setpoint of its own, which the next tick adopts as its reference, as on a first run. Without an occupancy switch, the agent can't tell, so it never turns Eco off and pauses while Eco is on, as before.
 4. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
@@ -89,7 +89,7 @@ Requires Node 26 (any 26.x; pinned in `.node-version` and `engines`). With nvs, 
 2. **`.env`**: copy `.env.example` to `.env` and fill in:
    - `ANTHROPIC_API_KEY`, from the Claude Console (platform.claude.com) → API keys;
    - `HOMEBRIDGE_URL` (default `http://homebridge.local:8581`), `HOMEBRIDGE_USERNAME` and `HOMEBRIDGE_PASSWORD`.
-3. **`config/config.json`**: copy `config/config.example.json` (or `config/config.example.fahrenheit.json`, with the temperatures in °F) and set your address (a postal code and country are enough). It is gitignored because it holds a home address (see "Configuration" below).
+3. **`config/config.json`**: copy `config/config.example.json` (or `config/config.example.fahrenheit.json`, with the temperatures in °F) and set your postal code and country. It is gitignored because it says where you live (see "Configuration" below).
 4. `npm install`, then `npm run accessories`. This signs in to Homebridge, lists the thermostats, switches and occupancy sensors, and shows what the agent will read. If the Eco switch isn't found automatically, set `HOMEBRIDGE_ECO_SWITCH_NAME` to its name; if your occupancy switch has another name, set `HOMEBRIDGE_OCCUPANCY_SWITCH_NAME`. With several thermostats, set `HOMEBRIDGE_THERMOSTAT_NAME`.
 5. `npm run once` runs one tick in a dry run: it logs what it would do and changes nothing. (`npm run once:live` runs one tick for real.)
 6. `npm start` runs on the schedule. It stays in dry-run mode until you set `"dryRun": false` in the config, or start it with `npm run start:live`.
@@ -156,8 +156,8 @@ Then set `"dryRun": false` in the Pi's `config/config.json` when you want the ag
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `address` | required | `postalCode` and `country` (two-letter code) are required; `street`, `city` and `state` make the location more precise. Geocoded once with OpenStreetMap Nominatim (fallback: Open-Meteo's geocoder) and cached in `data/location.json`. The timezone comes from the coordinates. |
-| `locationOverride` | none | `{ latitude, longitude, timezone }`, which skips geocoding. |
+| `address` | required | `postalCode` and `country` (two-letter code). Other fields are ignored. Geocoded once with OpenStreetMap Nominatim (fallback: Open-Meteo's geocoder) and cached in `data/location.json`. The timezone comes from the coordinates. |
+| `locationOverride` | none | `{ latitude, longitude, timezone }`, which skips geocoding. The coordinates are rounded to two decimals (about 1 km). |
 | `baselineCelsius` or `baselineFahrenheit` | 20.5 °C | The comfortable setpoint on a calm, dry day. |
 | `maxOffsetCelsius` or `maxOffsetFahrenheit` | 1.5 °C (3 °F) | The furthest the agent moves away from the baseline. |
 | `minCelsius` / `maxCelsius` or `minFahrenheit` / `maxFahrenheit` | 18 / 22.5 °C | Hard limits. The MCP server also refuses anything outside 15–25 °C (59–77 °F). |

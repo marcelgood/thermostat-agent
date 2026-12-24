@@ -1,5 +1,5 @@
 {
-  "address": { "street": "123 Example St", "city": "Springfield", "state": "IL", "postalCode": "62701", "country": "US" },
+  "address": { "postalCode": "62701", "country": "US" },
   "baselineCelsius": 20.5,
   "maxOffsetCelsius": 1.5,
   "minCelsius": 18,

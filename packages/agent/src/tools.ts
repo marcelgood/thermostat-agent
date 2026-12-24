@@ -112,9 +112,15 @@ export async function connectMcp(): Promise<{ port: ToolPort; close: () => Promi
 
 /**
  * The home's coordinates and timezone: from locationOverride if set, otherwise by geocoding the
- * address through the MCP server (cached there, so this only goes online when the address changes).
+ * postal code through the MCP server (cached there, so this only goes online when it changes).
+ * Either way the coordinates are rounded to two decimals (about 1 km): they go to Open-Meteo and
+ * to the model, and the weather needs no more. The MCP server rounds the ones it finds.
  */
 export async function resolveLocation(cfg: Config, tools: ToolPort): Promise<Location> {
-  if (cfg.locationOverride) return { ...cfg.locationOverride, displayName: "(location from locationOverride)" };
+  if (cfg.locationOverride) {
+    const { latitude, longitude, timezone } = cfg.locationOverride;
+    const coarse = (degrees: number) => Math.round(degrees * 100) / 100;
+    return { latitude: coarse(latitude), longitude: coarse(longitude), timezone, displayName: "(location from locationOverride)" };
+  }
   return tools.call<Location>("resolve_location", cfg.address);
 }
