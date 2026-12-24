@@ -1,0 +1,142 @@
+{
+  "description": "From a real tick, with the date changed and the readings rounded, Thu 10:00: 9 °C, overcast, light wind, 20 minutes or more after an answer of +0.5. Cool enough for the overcast to count; nobody has said what is right here.",
+  "situation": {
+    "localTime": "Thu 10:00",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 21,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 20,
+      "humidityPercent": 47,
+      "hvacStatus": "HEATING"
+    },
+    "currentWeather": {
+      "time": "2026-01-15T10:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 9,
+      "apparentTemperatureCelsius": 6,
+      "relativeHumidityPercent": 65,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 3,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 5,
+      "windDirectionDegrees": 130,
+      "windGustsKmh": 22,
+      "shortwaveRadiationWm2": 340,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-15T10:00",
+          "temperatureCelsius": 9,
+          "apparentTemperatureCelsius": 6,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 5,
+          "windGustsKmh": 22,
+          "shortwaveRadiationWm2": 290
+        },
+        {
+          "time": "2026-01-15T11:00",
+          "temperatureCelsius": 10,
+          "apparentTemperatureCelsius": 8,
+          "precipitationProbabilityPercent": 1,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 6,
+          "windGustsKmh": 18,
+          "shortwaveRadiationWm2": 300
+        },
+        {
+          "time": "2026-01-15T12:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 9,
+          "precipitationProbabilityPercent": 1,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 9,
+          "windGustsKmh": 22,
+          "shortwaveRadiationWm2": 360
+        },
+        {
+          "time": "2026-01-15T13:00",
+          "temperatureCelsius": 12.5,
+          "apparentTemperatureCelsius": 10,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 13,
+          "windGustsKmh": 28,
+          "shortwaveRadiationWm2": 240
+        },
+        {
+          "time": "2026-01-15T14:00",
+          "temperatureCelsius": 12.5,
+          "apparentTemperatureCelsius": 10,
+          "precipitationProbabilityPercent": 1,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 13,
+          "windGustsKmh": 29,
+          "shortwaveRadiationWm2": 130
+        },
+        {
+          "time": "2026-01-15T15:00",
+          "temperatureCelsius": 13,
+          "apparentTemperatureCelsius": 10,
+          "precipitationProbabilityPercent": 1,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 16,
+          "windGustsKmh": 32,
+          "shortwaveRadiationWm2": 230
+        }
+      ]
+    },
+    "heatingResponse": {
+      "houseWarm": {
+        "hoursPerDegree": 1.3,
+        "runs": 3,
+        "lastRun": "2026-01-15",
+        "outdoorCelsius": 9
+      }
+    },
+    "previousDecision": {
+      "minutesAgo": 40,
+      "offsetCelsius": 0.5,
+      "reasoning": "The sky is fully overcast, so there is little solar gain. It is still cool at about 7 °C outside, with light wind and gusts under 20 km/h, which together call for about +0.5 °C, the same as the last decision.",
+      "basedOn": {
+        "weather": {
+          "time": "2026-01-15T09:15",
+          "timezone": "America/Los_Angeles",
+          "temperatureCelsius": 7,
+          "apparentTemperatureCelsius": 4.5,
+          "relativeHumidityPercent": 70,
+          "precipitationMm": 0,
+          "rainMm": 0,
+          "showersMm": 0,
+          "snowfallCm": 0,
+          "weatherCode": 3,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 6,
+          "windDirectionDegrees": 120,
+          "windGustsKmh": 19,
+          "shortwaveRadiationWm2": 220,
+          "isDay": true
+        },
+        "indoorCelsius": 20,
+        "indoorHumidityPercent": 47
+      }
+    }
+  }
+}

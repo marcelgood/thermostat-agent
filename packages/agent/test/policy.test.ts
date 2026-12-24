@@ -171,6 +171,7 @@ describe("inputsKey", () => {
       ["windGustsKmh", T.windNoticeableKmh],
       ["windGustsKmh", T.gustsStrongKmh],
       ["temperatureCelsius", T.coldCelsius],
+      ["temperatureCelsius", T.overcastHarmlessCelsius],
       ["temperatureCelsius", T.mildCelsius],
       ["shortwaveRadiationWm2", T.strongSunWm2],
     ];
