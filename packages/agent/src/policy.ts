@@ -9,7 +9,7 @@
  * graph.ts calls them from its nodes.
  */
 import type { Config } from "./config.js";
-import { isWithinSchedule } from "./schedule.js";
+import { isWithinSchedule, localTime } from "./schedule.js";
 import { addOffset, formatTemperature, MIN_CHANGE, roundToStep, roundWithin, type TemperatureUnit } from "./units.js";
 
 /**
@@ -80,7 +80,7 @@ export function gate(
   if (status.mode !== "HEAT") return { paused: true, reason: `thermostat is in ${status.mode} mode (only HEAT is handled)` };
   if (status.heatSetpointCelsius === null) return { paused: true, reason: "thermostat reports no heat setpoint" };
   if (!inSchedule) return { paused: true, reason: "outside the schedule" };
-  if (holdUntil && now < new Date(holdUntil)) return { paused: true, reason: `manual change, holding until ${holdUntil}` };
+  if (holdUntil && now < new Date(holdUntil)) return { paused: true, reason: `manual change, holding until ${localTime(new Date(holdUntil), timeZone).label}` };
   return { paused: false };
 }
 

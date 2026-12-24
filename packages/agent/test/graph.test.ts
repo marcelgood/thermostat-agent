@@ -1,5 +1,6 @@
 import { MemorySaver } from "@langchain/langgraph";
 import { beforeEach, describe, expect, it } from "vitest";
+import { describeTick } from "../src/log.js";
 import { ConfigSchema } from "../src/config.js";
 import type { Decision, Situation } from "../src/decider.js";
 import { buildGraph, runTick, type ThermostatStatus } from "../src/graph.js";
@@ -201,10 +202,16 @@ describe("tick graph", () => {
     const detected = await runTick(g, at("12:20"));
     expect(detected.tick.manualOverride).toBe(true);
     expect(detected.holdUntil).toBe(new Date(at("12:20").getTime() + 180 * 60_000).toISOString());
+    // Shown in the home's local time, not UTC.
+    expect(detected.tick.paused).toBe("manual change to 22.5 °C, holding until Wed 15:20");
 
     const holding = await runTick(g, at("14:00"));
-    expect(holding.tick.paused).toContain("manual change");
+    expect(holding.tick.paused).toBe("manual change, holding until Wed 15:20");
     expect(f.home.sets).toEqual([21.5]);
+
+    f.home.thermostat.occupancy = "UNOCCUPIED"; // paused for another reason meanwhile
+    expect(describeTick(await runTick(g, at("14:20")))).toContain("\n  Holding a manual change until Wed 15:20");
+    f.home.thermostat.occupancy = "OCCUPIED";
 
     const resumed = await runTick(g, at("15:21"));
     expect(resumed.tick.paused).toBeUndefined();
