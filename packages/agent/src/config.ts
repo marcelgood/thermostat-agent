@@ -26,13 +26,11 @@ export const ScheduleSchema = z.object({
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
 /**
- * The home's address, geocoded once by the MCP server's resolve_location tool. Postal code and
- * country are enough; a street makes it more precise.
+ * Where the home is, geocoded once by the MCP server's resolve_location tool. Only the postal code
+ * and country: the weather needs no more. Other fields (a street or city in an older config) are
+ * dropped here, so they never leave the agent.
  */
 export const AddressSchema = z.object({
-  street: z.string().optional(),
-  city: z.string().optional(),
-  state: z.string().optional(),
   postalCode: z.string().min(1),
   country: z.string().length(2, "Use the two-letter country code, e.g. US"),
 });
@@ -40,7 +38,7 @@ export const AddressSchema = z.object({
 export const ConfigSchema = z
   .object({
     address: AddressSchema,
-    /** Skips geocoding, for addresses the geocoders get wrong. */
+    /** Skips geocoding, for postal codes the geocoders get wrong. Rounded to about 1 km when used. */
     locationOverride: z
       .object({ latitude: z.number(), longitude: z.number(), timezone: z.string() })
       .optional(),

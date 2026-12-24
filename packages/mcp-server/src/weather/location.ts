@@ -1,10 +1,13 @@
 /**
- * Turns the home's address into coordinates (for the weather) and a timezone (for the
+ * Turns the home's postal code into coordinates (for the weather) and a timezone (for the
  * schedule): the resolve_location tool.
  *
- * Geocoding uses OpenStreetMap's Nominatim, which understands street addresses, and falls back
- * to Open-Meteo's geocoder, which only knows place names and postal codes. The timezone comes
- * from Open-Meteo for the coordinates found. The result is cached per address in
+ * Deliberately coarse, because the location goes to outside services and to the model, and the
+ * weather doesn't need better: only the postal code and country are looked up, the coordinates
+ * are rounded to about 1 km, and the name is the city, not the street.
+ *
+ * Geocoding uses OpenStreetMap's Nominatim, and falls back to Open-Meteo's geocoder. The timezone
+ * comes from Open-Meteo for the coordinates found. The result is cached per postal code in
  * data/location.json, so the lookup runs once, not on every start.
  */
 import { createHash } from "node:crypto";
@@ -13,11 +16,11 @@ import { z } from "zod";
 import { ensureDirFor, locationCacheFile } from "../paths.js";
 import { timezoneAt, type Fetch } from "./openMeteo.js";
 
-/** The address, as resolve_location takes it (the agent's config.ts has the same schema). */
+/**
+ * The address, as resolve_location takes it (the agent's config.ts has the same schema). Other
+ * fields, such as a street, are dropped.
+ */
 export const AddressSchema = z.object({
-  street: z.string().optional(),
-  city: z.string().optional(),
-  state: z.string().optional(),
   postalCode: z.string().min(1),
   /** ISO 3166-1 alpha-2 code, e.g. "US". */
   country: z.string().length(2),
@@ -29,7 +32,7 @@ export interface ResolvedLocation {
   longitude: number;
   /** IANA timezone, e.g. "America/Los_Angeles". */
   timezone: string;
-  /** The place the geocoder matched, logged at startup so a wrong match is easy to spot. */
+  /** City, region and country of the match, logged at startup so a wrong match is easy to spot. */
   displayName: string;
   /** Which geocoder found it. */
   source: "nominatim" | "open-meteo-geocoding";
@@ -39,37 +42,46 @@ export interface ResolvedLocation {
 // repository, nothing about the user.
 const USER_AGENT = "SmartThermostat/0.1 (+https://github.com/marcelgood/thermostat-agent)";
 
+/** Two decimals: about 1 km, finer than the weather model's grid and too coarse to find a house. */
+export function coarse(degrees: number): number {
+  return Math.round(degrees * 100) / 100;
+}
+
 /**
  * The cache key for an address: a hash of its normalized parts, so differences in case or
  * spacing don't cause a new lookup, and the cache file doesn't repeat the address in its key.
  */
 export function addressKey(a: Address): string {
-  const norm = [a.street, a.city, a.state, a.postalCode, a.country].map((s) => (s ?? "").trim().toLowerCase()).join("|");
+  const norm = [a.postalCode, a.country].map((s) => s.trim().toLowerCase()).join("|");
   return createHash("sha256").update(norm).digest("hex").slice(0, 16);
 }
 
 /**
- * Nominatim's structured search: postal code and country always, street, city and state when
- * given. Returns the best match, or undefined if there is none. Nominatim has no timezones.
+ * Nominatim's structured search, by postal code and country. Returns the best match, or undefined if there is none. Nominatim has no timezones.
  */
 async function nominatim(a: Address, fetchFn: Fetch): Promise<Omit<ResolvedLocation, "timezone"> | undefined> {
-  const params = new URLSearchParams({ format: "jsonv2", limit: "1", postalcode: a.postalCode, countrycodes: a.country.toLowerCase() });
-  if (a.street) params.set("street", a.street);
-  if (a.city) params.set("city", a.city);
-  if (a.state) params.set("state", a.state);
+  const params = new URLSearchParams({ format: "jsonv2", addressdetails: "1", limit: "1", postalcode: a.postalCode, countrycodes: a.country.toLowerCase() });
   const res = await fetchFn(`https://nominatim.openstreetmap.org/search?${params}`, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
   });
   if (!res.ok) throw new Error(`Nominatim ${res.status}: ${await res.text()}`);
-  const hits = (await res.json()) as { lat: string; lon: string; display_name: string }[];
+  const hits = (await res.json()) as { lat: string; lon: string; address?: Record<string, string> }[];
   const hit = hits[0];
   if (!hit) return undefined;
-  return { latitude: Number(hit.lat), longitude: Number(hit.lon), displayName: hit.display_name, source: "nominatim" };
+  // Which field holds the place depends on its size.
+  const p = hit.address ?? {};
+  const place = p.city ?? p.town ?? p.village ?? p.municipality ?? p.county;
+  return {
+    latitude: coarse(Number(hit.lat)),
+    longitude: coarse(Number(hit.lon)),
+    displayName: [place, p.state, p.country].filter(Boolean).join(", "),
+    source: "nominatim",
+  };
 }
 
 /**
- * The fallback: Open-Meteo's geocoder, searched by postal code within the country. Less precise
- * (the postal code's area, not the street), but it returns the timezone as well.
+ * The fallback: Open-Meteo's geocoder, searched by postal code within the country. It returns
+ * the timezone as well.
  */
 async function openMeteoGeocoding(a: Address, fetchFn: Fetch): Promise<ResolvedLocation | undefined> {
   const params = new URLSearchParams({ name: a.postalCode, countryCode: a.country.toUpperCase(), count: "1", format: "json" });
@@ -81,15 +93,15 @@ async function openMeteoGeocoding(a: Address, fetchFn: Fetch): Promise<ResolvedL
   const r = body.results?.[0];
   if (!r) return undefined;
   return {
-    latitude: r.latitude,
-    longitude: r.longitude,
+    latitude: coarse(r.latitude),
+    longitude: coarse(r.longitude),
     timezone: r.timezone,
     displayName: [r.name, r.admin1, r.country].filter(Boolean).join(", "),
     source: "open-meteo-geocoding",
   };
 }
 
-/** Geocodes an address; tries the street address with Nominatim, then the postal code with Open-Meteo. */
+/** Geocodes a postal code, with Nominatim or else with Open-Meteo. */
 export async function geocode(a: Address, fetchFn: Fetch = fetch): Promise<ResolvedLocation> {
   let viaNominatim: Omit<ResolvedLocation, "timezone"> | undefined;
   try {

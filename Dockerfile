@@ -24,7 +24,7 @@ COPY --from=build --chown=node:node /app/packages/mcp-server/dist packages/mcp-s
 COPY --from=build --chown=node:node /app/packages/agent/package.json packages/agent/
 COPY --from=build --chown=node:node /app/packages/agent/dist packages/agent/dist
 # data/ holds the checkpoint database, the location cache and the decision log (a volume).
-# config/config.json is mounted at run time: it holds the home address.
+# config/config.json is mounted at run time: it holds the home's postal code.
 RUN mkdir -p data config && chown node:node data config
 USER node
 CMD ["node", "packages/agent/dist/index.js"]
