@@ -121,7 +121,7 @@ export const State = Annotation.Root({
   // Kept across ticks by the checkpointer.
   /**
    * The setpoint the agent last set, or adopted from the thermostat (on the first run, while
-   * paused, or after a manual change). Comparing it with the current setpoint is how manual
+   * paused, or after a manual change); null while the thermostat is in Eco. Comparing it with the current setpoint is how manual
    * changes are noticed.
    */
   lastAgentSetpoint: last<number | null>(null),
@@ -202,7 +202,11 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
       // While paused, whatever the thermostat is set to becomes the reference, so the first
       // adjustment after a pause isn't mistaken for a manual change. (Not during a hold: that
       // reference was set when the hold started.)
-      if (current !== null && !s.holdUntil) update.lastAgentSetpoint = current;
+      // In Eco the thermostat shows Eco's own temperature, and leaving Eco brings back a setpoint
+      // of the Nest's choosing. Neither is anyone's change, so there is no reference until Eco is
+      // off: the first tick after it adopts what it finds, as on a first run.
+      if (status.eco === "MANUAL_ECO") update.lastAgentSetpoint = null;
+      else if (current !== null && !s.holdUntil) update.lastAgentSetpoint = current;
       return { ...update, tick: { ...s.tick, paused: result.reason, ...(result.exitEco && { exitEco: true }) } };
     }
     if (s.holdUntil) update.holdUntil = null; // gate() let us through, so the hold has run out

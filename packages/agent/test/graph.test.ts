@@ -294,6 +294,24 @@ describe("tick graph", () => {
       expect(f.home.sets).toEqual([20.5]);
     });
 
+    it("doesn't take the setpoint the Nest returns to after Eco for a manual change", async () => {
+      f.home.weather = stormy;
+      const g = graph();
+      await runTick(g, at("12:00")); // agent sets 21.5
+      f.home.thermostat.occupancy = "UNOCCUPIED";
+      nestGoesEco();
+      expect((await runTick(g, at("12:20"))).lastAgentSetpoint).toBeNull();
+      // Somebody walks past the Nest: it leaves Eco by itself, back at a setpoint of its own.
+      f.home.thermostat = { ...f.home.thermostat, occupancy: "OCCUPIED", eco: "OFF", heatSetpointCelsius: 22 };
+      const back = await runTick(g, at("12:40"));
+      expect(back.tick.manualOverride).toBeUndefined();
+      expect(back.holdUntil).toBeNull();
+      expect(f.home.sets).toEqual([21.5, 21.5]);
+
+      f.home.thermostat.heatSetpointCelsius = 22.5; // a change after that is a person's
+      expect((await runTick(g, at("13:00"))).tick.manualOverride).toBe(true);
+    });
+
     it("turns Eco off when the Nest goes into Eco while somebody is home", async () => {
       const g = graph();
       await runTick(g, at("12:00"));
