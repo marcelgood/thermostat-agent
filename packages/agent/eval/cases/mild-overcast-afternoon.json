@@ -1,5 +1,5 @@
 {
-  "description": "From a real tick, with the date changed and the readings rounded, Wed 15:40: 13 °C, overcast, calm and dry, 20 minutes after an answer of +0.5. Claude kept +0.5 for the overcast. The occupants find the baseline fine in this weather, so no offset, and the previous answer is no reason to keep one.",
+  "description": "From a real tick, with the date changed, the readings rounded and the outdoor temperatures raised by 2 °C, Wed 15:40: 15 °C, overcast, calm and dry, 20 minutes after an answer of +0.5. Claude kept +0.5 for the overcast. The occupants find the baseline fine in this weather, so no offset, and the previous answer is no reason to keep one.",
   "expect": {
     "min": 0,
     "max": 0
@@ -21,8 +21,8 @@
     "currentWeather": {
       "time": "2026-01-14T15:30",
       "timezone": "America/Los_Angeles",
-      "temperatureCelsius": 13,
-      "apparentTemperatureCelsius": 11,
+      "temperatureCelsius": 15,
+      "apparentTemperatureCelsius": 13,
       "relativeHumidityPercent": 50,
       "precipitationMm": 0,
       "rainMm": 0,
@@ -41,8 +41,8 @@
       "hours": [
         {
           "time": "2026-01-14T15:00",
-          "temperatureCelsius": 13,
-          "apparentTemperatureCelsius": 11,
+          "temperatureCelsius": 15,
+          "apparentTemperatureCelsius": 13,
           "precipitationProbabilityPercent": 0,
           "precipitationMm": 0,
           "cloudCoverPercent": 85,
@@ -52,8 +52,8 @@
         },
         {
           "time": "2026-01-14T16:00",
-          "temperatureCelsius": 12,
-          "apparentTemperatureCelsius": 10,
+          "temperatureCelsius": 14,
+          "apparentTemperatureCelsius": 12,
           "precipitationProbabilityPercent": 0,
           "precipitationMm": 0,
           "cloudCoverPercent": 100,
@@ -63,8 +63,8 @@
         },
         {
           "time": "2026-01-14T17:00",
-          "temperatureCelsius": 9.5,
-          "apparentTemperatureCelsius": 7,
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 9,
           "precipitationProbabilityPercent": 0,
           "precipitationMm": 0,
           "cloudCoverPercent": 100,
@@ -74,8 +74,8 @@
         },
         {
           "time": "2026-01-14T18:00",
-          "temperatureCelsius": 7.5,
-          "apparentTemperatureCelsius": 4.5,
+          "temperatureCelsius": 9.5,
+          "apparentTemperatureCelsius": 6.5,
           "precipitationProbabilityPercent": 0,
           "precipitationMm": 0,
           "cloudCoverPercent": 100,
@@ -85,8 +85,8 @@
         },
         {
           "time": "2026-01-14T19:00",
-          "temperatureCelsius": 6.5,
-          "apparentTemperatureCelsius": 3.5,
+          "temperatureCelsius": 8.5,
+          "apparentTemperatureCelsius": 5.5,
           "precipitationProbabilityPercent": 0,
           "precipitationMm": 0,
           "cloudCoverPercent": 100,
@@ -96,8 +96,8 @@
         },
         {
           "time": "2026-01-14T20:00",
-          "temperatureCelsius": 6.5,
-          "apparentTemperatureCelsius": 3,
+          "temperatureCelsius": 8.5,
+          "apparentTemperatureCelsius": 5,
           "precipitationProbabilityPercent": 0,
           "precipitationMm": 0,
           "cloudCoverPercent": 100,
@@ -118,13 +118,13 @@
     "previousDecision": {
       "minutesAgo": 20,
       "offsetCelsius": 0.5,
-      "reasoning": "The wind is calm and it's dry, and the afternoon sun is only moderate. Full overcast arrives within the hour and it cools toward 6–7 °C by evening, so a small +0.5 °C offset still fits.",
+      "reasoning": "The wind is calm and it's dry, and the afternoon sun is only moderate. Full overcast arrives within the hour and it cools toward 8–9 °C by evening, so a small +0.5 °C offset still fits.",
       "basedOn": {
         "weather": {
           "time": "2026-01-14T15:15",
           "timezone": "America/Los_Angeles",
-          "temperatureCelsius": 12,
-          "apparentTemperatureCelsius": 10,
+          "temperatureCelsius": 14,
+          "apparentTemperatureCelsius": 12,
           "relativeHumidityPercent": 55,
           "precipitationMm": 0,
           "rainMm": 0,

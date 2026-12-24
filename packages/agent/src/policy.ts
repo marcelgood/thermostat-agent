@@ -166,10 +166,10 @@ export const THRESHOLDS = {
   /** Outdoor temperatures below this are cold (°C). */
   coldCelsius: 5,
   /**
-   * From this outdoor temperature up (°C), overcast alone is no reason to raise the offset: the
-   * occupants find the baseline fine on a calm, dry, overcast day of 12 °C.
+   * From this outdoor temperature up (°C), overcast alone is no reason to raise the offset: a mild
+   * overcast winter day in the San Francisco Bay Area is 14 to 17 °C.
    */
-  overcastHarmlessCelsius: 11,
+  overcastHarmlessCelsius: 14,
   /** Outdoor temperatures above this are mild (°C). */
   mildCelsius: 15,
   /** Solar radiation above this is strong sun (W/m²). */
@@ -221,7 +221,8 @@ export function step(x: number, size: number, anchor = 0): number {
  * when something it would care about has changed.
  *
  * The steps are laid out so that every threshold in THRESHOLDS is an edge:
- * - outdoor temperature: 2 °C, from 5 °C (so 11 and 15 °C are edges too);
+ * - outdoor temperature: 2 °C, from 5 °C (so 15 °C is an edge too), plus an edge at 14 °C, where
+ *   overcast stops counting;
  * - wind and gusts: 5 km/h (15, 25 and 40 are edges);
  * - sun: 100 W/m² (300 is an edge);
  * - whether the room is warm enough for the warm-room rule.
@@ -235,6 +236,7 @@ export function inputsKey({ weather: w, indoorCelsius, indoorHumidityPercent, se
     indoorCelsius - Math.max(setpointCelsius, baselineCelsius) >= THRESHOLDS.warmRoomCelsius;
   return [
     step(w.temperatureCelsius, 2, THRESHOLDS.coldCelsius),
+    w.temperatureCelsius >= THRESHOLDS.overcastHarmlessCelsius ? "mild" : "",
     step(w.windSpeedKmh, 5),
     step(w.windGustsKmh, 5),
     step(w.cloudCoverPercent, 25, 12.5),
