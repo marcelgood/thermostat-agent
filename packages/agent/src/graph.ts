@@ -223,6 +223,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
       indoorCelsius: s.tick.status!.ambientCelsius,
       indoorHumidityPercent: s.tick.status!.humidityPercent,
       setpointCelsius: s.tick.status!.heatSetpointCelsius,
+      baselineCelsius: config.baselineCelsius,
     });
 
   /**

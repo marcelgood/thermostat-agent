@@ -135,7 +135,7 @@ describe("gate", () => {
 describe("inputsKey", () => {
   const w = { temperatureCelsius: 9.4, windSpeedKmh: 14.5, windGustsKmh: 39.6, cloudCoverPercent: 100, precipitationMm: 0.1, shortwaveRadiationWm2: 0, isDay: false };
   const k = (over = {}, indoorCelsius = 20.4, setpointCelsius: number | null = 20.5) =>
-    inputsKey({ weather: { ...w, ...over }, indoorCelsius, indoorHumidityPercent: 45, setpointCelsius });
+    inputsKey({ weather: { ...w, ...over }, indoorCelsius, indoorHumidityPercent: 45, setpointCelsius, baselineCelsius: 20.5 });
   it("ignores small changes", () => {
     expect(k({ temperatureCelsius: 9.8, windSpeedKmh: 11, windGustsKmh: 36 })).toBe(k());
     expect(k({}, 20.6)).toBe(k());
@@ -164,5 +164,15 @@ describe("inputsKey", () => {
     // 21.4 and 21.5 °C are in the same indoor step; only the warm-room rule tells them apart.
     expect(k({}, 21.4)).not.toBe(k({}, 21.5));
     expect(k({}, 21.5, null)).toBe(k({}, 21.4, null));
+  });
+  it("doesn't count a room as warm just because the setpoint is still the night setback", () => {
+    // Well above the 18 °C setback, but not 1 °C above the 20.5 °C baseline.
+    expect(k({}, 19.5, 18)).toBe(k({}, 19.5, 20.5));
+    expect(k({}, 21.4, 18)).toBe(k({}, 21.4, 20.5));
+    expect(k({}, 21.5, 18)).toBe(k({}, 21.5, 20.5));
+  });
+  it("measures a warm room from the setpoint when that is above the baseline", () => {
+    // 22.3 and 22.7 °C are in the same indoor step, on either side of 21.5 + 1.
+    expect(k({}, 22.3, 21.5)).not.toBe(k({}, 22.7, 21.5));
   });
 });

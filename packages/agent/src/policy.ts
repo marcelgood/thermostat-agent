@@ -168,7 +168,11 @@ export const THRESHOLDS = {
   mildCelsius: 15,
   /** Solar radiation above this is strong sun (W/m²). */
   strongSunWm2: 300,
-  /** A room this much above the setpoint (°C) is warmed by something other than the heating. */
+  /**
+   * A room this much above both the setpoint and the baseline (°C) is warmed by something other
+   * than the heating. The setpoint alone isn't enough: after the night setback it is so low that a
+   * room still holding yesterday's heat is well above it.
+   */
   warmRoomCelsius: 1,
 } as const;
 
@@ -187,6 +191,8 @@ export interface HashInputs {
   indoorHumidityPercent: number | null;
   /** The thermostat's current setpoint, for the warm-room rule. */
   setpointCelsius: number | null;
+  /** The configured baseline, for the warm-room rule. */
+  baselineCelsius: number;
 }
 
 /** Precipitation in four bands: none, drizzle (< 0.5 mm), rain (< 2 mm), heavy rain. */
@@ -216,9 +222,11 @@ export function step(x: number, size: number, anchor = 0): number {
  * The rest have no threshold in the prompt: cloud in 25 % steps, precipitation in bands,
  * day/night, indoor temperature 0.5 °C, indoor humidity 10 %.
  */
-export function inputsKey({ weather: w, indoorCelsius, indoorHumidityPercent, setpointCelsius }: HashInputs): string {
+export function inputsKey({ weather: w, indoorCelsius, indoorHumidityPercent, setpointCelsius, baselineCelsius }: HashInputs): string {
   const warmRoom =
-    indoorCelsius !== null && setpointCelsius !== null && indoorCelsius - setpointCelsius >= THRESHOLDS.warmRoomCelsius;
+    indoorCelsius !== null &&
+    setpointCelsius !== null &&
+    indoorCelsius - Math.max(setpointCelsius, baselineCelsius) >= THRESHOLDS.warmRoomCelsius;
   return [
     step(w.temperatureCelsius, 2, THRESHOLDS.coldCelsius),
     step(w.windSpeedKmh, 5),
