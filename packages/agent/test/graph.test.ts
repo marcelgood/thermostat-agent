@@ -106,6 +106,26 @@ describe("tick graph", () => {
     expect(d.seen[1]).not.toHaveProperty("heatingResponse");
   });
 
+  it("follows a thermostat in °F: whole degrees, and no step mistaken for a manual change", async () => {
+    // The baseline, 20.5 °C, is 69 °F (20.6 °C) on this thermostat.
+    f.home.thermostat = { ...f.home.thermostat, temperatureUnit: "FAHRENHEIT", heatSetpointCelsius: 20.6 };
+    f.home.weather = stormy;
+    const g = graph();
+    const first = await runTick(g, at("12:00"));
+    expect(f.home.sets).toEqual([21.7]); // +1 °C is two steps: 71 °F
+    expect(first.tick.guard!.reason).toBe("69 °F → 71 °F");
+    expect(d.seen[0]).toMatchObject({ temperatureUnit: "FAHRENHEIT" });
+    expect(d.seen[0]!.thermostat).not.toHaveProperty("temperatureUnit");
+
+    // Reported back with more decimals: still the agent's own setpoint.
+    f.home.thermostat.heatSetpointCelsius = 21.67;
+    expect((await runTick(g, at("12:20"))).tick).toMatchObject({ guard: { action: "keep" } });
+    // Someone turns it down by one step.
+    f.home.thermostat.heatSetpointCelsius = 21.1;
+    expect((await runTick(g, at("12:40"))).tick.paused).toContain("manual change to 70 °F");
+    expect(f.home.sets).toHaveLength(1);
+  });
+
   it("raises the setpoint in a storm, then reuses the decision while nothing changes", async () => {
     f.home.weather = stormy;
     const g = graph();

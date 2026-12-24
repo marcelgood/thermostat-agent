@@ -10,15 +10,11 @@
  */
 import type { Config } from "./config.js";
 import { isWithinSchedule } from "./schedule.js";
-
-/** Nest setpoints move in 0.5 °C steps. */
-export function roundToHalf(celsius: number): number {
-  return Math.round(celsius * 2) / 2;
-}
+import { addOffset, formatTemperature, MIN_CHANGE, roundToStep, roundWithin, type TemperatureUnit } from "./units.js";
 
 /**
  * Setpoints closer than this count as the same. Half a Nest step: it absorbs rounding in the
- * reported value (e.g. 21.4999) without hiding a real 0.5 °C change.
+ * reported value (e.g. 21.4999) without hiding a real change of 0.5 °C or 1 °F.
  */
 const SAME = 0.25;
 
@@ -29,11 +25,12 @@ export function sameSetpoint(a: number, b: number): boolean {
 /**
  * A manual change: the setpoint isn't the one the agent last set (or adopted), and it isn't the
  * baseline either. A return to the baseline is taken to be the Nest's own schedule, not a person.
- * With no reference yet (the first run), nothing counts as a manual change.
+ * With no reference yet (the first run), nothing counts as a manual change. The baseline is
+ * compared as the thermostat would show it, rounded to its steps.
  */
-export function isManualOverride(current: number, lastAgentSetpoint: number | null, baseline: number): boolean {
+export function isManualOverride(current: number, lastAgentSetpoint: number | null, baseline: number, unit: TemperatureUnit = "CELSIUS"): boolean {
   if (lastAgentSetpoint === null) return false;
-  return !sameSetpoint(current, lastAgentSetpoint) && !sameSetpoint(current, baseline);
+  return !sameSetpoint(current, lastAgentSetpoint) && !sameSetpoint(current, roundToStep(baseline, unit));
 }
 
 /** The parts of the thermostat status that gate() looks at. */
@@ -102,6 +99,8 @@ export interface GuardInput {
   /** When the agent last changed the setpoint, if ever. */
   lastChangeAt: string | null;
   now: Date;
+  /** The thermostat's unit: which steps it moves in, and how the reason is worded. */
+  unit?: TemperatureUnit;
 }
 
 /** "set": write targetCelsius. "keep": leave the thermostat as it is; reason says why. */
@@ -114,9 +113,9 @@ export type GuardResult =
  *
  * 1. is at most ±maxOffsetCelsius from the baseline (a non-number counts as 0);
  * 2. lies within [minCelsius, maxCelsius];
- * 3. is rounded to the Nest's 0.5 °C steps.
+ * 3. is rounded to the Nest's steps: 0.5 °C, or whole °F if it is set to Fahrenheit.
  *
- * It is only written if it differs from the current setpoint by at least 0.5 °C (so the setpoint
+ * It is only written if it differs from the current setpoint by at least one step (so the setpoint
  * doesn't flip back and forth), and if the last change was at least minChangeIntervalMinutes ago.
  * lastChangeAt is null when there was no change, or when the last one was undone (see graph.ts).
  */
@@ -124,13 +123,15 @@ export function guard(
   input: GuardInput,
   cfg: Pick<Config, "baselineCelsius" | "maxOffsetCelsius" | "minCelsius" | "maxCelsius" | "minChangeIntervalMinutes">,
 ): GuardResult {
+  const unit = input.unit ?? "CELSIUS";
+  const show = (celsius: number) => formatTemperature(celsius, unit);
   const offset = Number.isFinite(input.offsetCelsius) ? input.offsetCelsius : 0;
   const clampedOffset = Math.max(-cfg.maxOffsetCelsius, Math.min(cfg.maxOffsetCelsius, offset));
-  const raw = Math.max(cfg.minCelsius, Math.min(cfg.maxCelsius, cfg.baselineCelsius + clampedOffset));
-  const target = roundToHalf(raw);
+  const raw = Math.max(cfg.minCelsius, Math.min(cfg.maxCelsius, addOffset(cfg.baselineCelsius, clampedOffset, unit)));
+  const target = roundWithin(raw, cfg.minCelsius, cfg.maxCelsius, unit);
   // Hysteresis: ignore changes smaller than one Nest step.
-  if (Math.abs(target - input.currentCelsius) < 0.5) {
-    return { action: "keep", targetCelsius: target, reason: `target ${target} °C is within 0.5 °C of the current ${input.currentCelsius} °C` };
+  if (Math.abs(target - input.currentCelsius) < MIN_CHANGE[unit]) {
+    return { action: "keep", targetCelsius: target, reason: unit === "FAHRENHEIT" ? `target ${show(target)} is what is set now` : `target ${show(target)} is within 0.5 °C of the current ${show(input.currentCelsius)}` };
   }
   // Rate limit: at most one change per minChangeIntervalMinutes, give or take RATE_LIMIT_SLACK_MINUTES.
   if (input.lastChangeAt) {
@@ -143,11 +144,11 @@ export function guard(
         // "last change 40 min ago, less than 40 min"), whatever the slack.
         // Names the target, or the headline ("kept 21 °C") and the model's reasoning (which
         // argues for the target) seem to contradict each other.
-        reason: `would be ${target} °C, but the last change was ${Math.floor(minutesSince)} min ago, less than ${cfg.minChangeIntervalMinutes} min`,
+        reason: `would be ${show(target)}, but the last change was ${Math.floor(minutesSince)} min ago, less than ${cfg.minChangeIntervalMinutes} min`,
       };
     }
   }
-  return { action: "set", targetCelsius: target, reason: `${input.currentCelsius} → ${target} °C` };
+  return { action: "set", targetCelsius: target, reason: `${show(input.currentCelsius)} → ${show(target)}` };
 }
 
 /**

@@ -12,6 +12,7 @@ import type { Config } from "./config.js";
 import type { HeatingResponse } from "./heating.js";
 import { systemPrompt } from "./prompt.js";
 import type { ToolPort } from "./tools.js";
+import type { TemperatureUnit } from "./units.js";
 
 type ChatAnthropicFields = NonNullable<ConstructorParameters<typeof ChatAnthropic>[0]>;
 
@@ -47,6 +48,8 @@ export interface Situation {
    * measured. The decider puts it into the system prompt, not the message.
    */
   heatingResponse?: HeatingResponse;
+  /** The household's unit, for the reasoning; absent for °C. It goes into the system prompt too. */
+  temperatureUnit?: TemperatureUnit;
   /**
    * The model's last answer, if it is recent, with the readings it was made for. With it, the
    * model keeps its offset when the readings have barely changed, instead of deciding a
@@ -99,10 +102,10 @@ export function claudeDecider(
     }
     return agent;
   };
-  return async ({ heatingResponse, ...data }) => {
+  return async ({ heatingResponse, temperatureUnit, ...data }) => {
     // How fast the heating warms the house goes into the prompt's own sentence about it, not the
     // message: given to the model as data, the numbers shifted borderline answers in the eval.
-    const result = await agentFor(systemPrompt(cfg, heatingResponse)).invoke({
+    const result = await agentFor(systemPrompt(cfg, heatingResponse, temperatureUnit)).invoke({
       messages: [
         {
           role: "user",

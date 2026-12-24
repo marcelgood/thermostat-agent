@@ -5,7 +5,7 @@
  * the setpoint takes effect.
  *
  * A warm-up run is a stretch of ticks with the heating running. The Nest reports the indoor
- * temperature in 0.5 °C steps, so a run is measured between the ticks where the reading goes up:
+ * temperature in steps (0.5 °C or 1 °F), so a run is measured between the ticks where the reading goes up:
  * between the first and the last of those, the room warmed by exactly that many steps. That
  * leaves out the time before the first step, which depends on where in a step the room started.
  * A run needs at least two steps up to be measured, so short runs that only hold the temperature
@@ -64,8 +64,11 @@ export interface HeatingResponse {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** The Nest's indoor temperature step. */
-const STEP_CELSIUS = 0.5;
+/**
+ * The least a measured run must rise: one step of the Nest's indoor temperature, 0.5 °C or 1 °F
+ * (0.56 °C), less a little for readings rounded to 0.1 °C.
+ */
+const MIN_RISE_CELSIUS = 0.4;
 /** Ticks are 20 minutes apart; a longer gap (a restart, an error) breaks a run. */
 const MAX_GAP_MS = 45 * 60_000;
 /** Off this long before a run counts as a cold start. The night setback is about 9 hours. */
@@ -118,7 +121,7 @@ function measure(run: Sample[], after: Sample, before: Sample[]): Run | null {
   const first = steps[0]!;
   const last = steps.at(-1)!;
   const degrees = last.rise - first.rise;
-  if (degrees < STEP_CELSIUS) return null;
+  if (degrees < MIN_RISE_CELSIUS) return null;
 
   // A cold start: no heating in the LONG_OFF_HOURS before, and the log goes back that far.
   const start = run[0]!.at;

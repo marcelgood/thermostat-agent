@@ -16,6 +16,7 @@ import type { HeatingResponse } from "./heating.js";
 import { gate, guard, inputsKey, isManualOverride, sameSetpoint, type GuardResult } from "./policy.js";
 import { localTime } from "./schedule.js";
 import type { ToolPort } from "./tools.js";
+import { formatTemperature, type TemperatureUnit } from "./units.js";
 
 /** The home's coordinates and IANA timezone, resolved from the configured address at startup. */
 export interface Location {
@@ -38,6 +39,8 @@ export interface ThermostatStatus {
   eco: string;
   /** OCCUPIED, UNOCCUPIED or UNKNOWN, from the occupancy switch in Homebridge. */
   occupancy: string;
+  /** The unit the thermostat shows; the values here are in °C all the same. */
+  temperatureUnit?: TemperatureUnit;
   heatSetpointCelsius: number | null;
   ambientCelsius: number | null;
   humidityPercent: number | null;
@@ -161,6 +164,7 @@ export interface GraphDeps {
  */
 export function buildGraph({ config, location, tools, decide, checkpointer, heatingResponse }: GraphDeps) {
   const now = (s: GraphState) => new Date(s.tick.now);
+  const unit = (s: GraphState) => s.tick.status?.temperatureUnit ?? "CELSIUS";
 
   /** Reads the thermostat through the MCP server. */
   const readThermostat = async (s: GraphState) => {
@@ -191,14 +195,14 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
       return { ...update, tick: { ...s.tick, paused: result.reason, ...(result.exitEco && { exitEco: true }) } };
     }
     if (s.holdUntil) update.holdUntil = null; // gate() let us through, so the hold has run out
-    if (current !== null && isManualOverride(current, s.lastAgentSetpoint, config.baselineCelsius)) {
+    if (current !== null && isManualOverride(current, s.lastAgentSetpoint, config.baselineCelsius, unit(s))) {
       // Someone changed the setpoint: start a hold and stop this tick.
       const until = new Date(now(s).getTime() + config.manualOverrideHoldMinutes * 60_000).toISOString();
       return {
         ...update,
         lastAgentSetpoint: current, // adopt it: once the hold ends, this is no longer "a change"
         holdUntil: until,
-        tick: { ...s.tick, manualOverride: true, paused: `manual change to ${current} °C, holding until ${until}` },
+        tick: { ...s.tick, manualOverride: true, paused: `manual change to ${formatTemperature(current, unit(s))}, holding until ${until}` },
       };
     }
     // First run: nothing to compare with yet, so the current setpoint becomes the reference.
@@ -250,14 +254,17 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
       indoorHumidityPercent: s.tick.status!.humidityPercent,
     };
     const response = heatingResponse?.(now(s));
+    // The unit goes to the decider on its own (it words the prompt), not among the readings.
+    const { temperatureUnit, ...thermostat } = s.tick.status!;
     const situation: Situation = {
       localTime: s.tick.localTime!,
       location: location.displayName,
       latitude: location.latitude,
       longitude: location.longitude,
-      thermostat: s.tick.status,
+      thermostat,
       currentWeather: s.tick.weather,
       forecast: s.tick.forecast,
+      ...(temperatureUnit === "FAHRENHEIT" && { temperatureUnit }),
       ...(response && { heatingResponse: response }),
       ...(prev?.basedOn &&
         prevAge <= PREVIOUS_DECISION_MAX_AGE_MINUTES && {
@@ -274,7 +281,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
     tick: {
       ...s.tick,
       guard: guard(
-        { offsetCelsius: s.tick.decision!.offsetCelsius, currentCelsius: s.tick.status!.heatSetpointCelsius!, lastChangeAt: s.lastChangeAt, now: now(s) },
+        { offsetCelsius: s.tick.decision!.offsetCelsius, currentCelsius: s.tick.status!.heatSetpointCelsius!, lastChangeAt: s.lastChangeAt, now: now(s), unit: unit(s) },
         config,
       ),
     },

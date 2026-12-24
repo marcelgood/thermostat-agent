@@ -5,6 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { fromFahrenheit } from "./units.js";
 
 /** A local time of day, "HH:MM" in 24-hour format. "24:00" is allowed as the end of the day. */
 const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Use "HH:MM" (24-hour), e.g. "08:00"');
@@ -37,7 +38,31 @@ export const AddressSchema = z.object({
   country: z.string().length(2, "Use the two-letter country code, e.g. US"),
 });
 
-export const ConfigSchema = z
+/** The temperature settings, by the name they have when given in °F, with how to convert them. */
+const FAHRENHEIT_SETTINGS: Record<string, { celsius: string; convert: (f: number) => number }> = {
+  baselineFahrenheit: { celsius: "baselineCelsius", convert: fromFahrenheit },
+  minFahrenheit: { celsius: "minCelsius", convert: fromFahrenheit },
+  maxFahrenheit: { celsius: "maxCelsius", convert: fromFahrenheit },
+  // A difference, not a temperature.
+  maxOffsetFahrenheit: { celsius: "maxOffsetCelsius", convert: (f) => Math.round((f / 1.8) * 100) / 100 },
+};
+
+/** Turns the ...Fahrenheit settings into the ...Celsius ones the agent uses. */
+function convertFahrenheit(raw: unknown, ctx: z.RefinementCtx): unknown {
+  if (typeof raw !== "object" || raw === null) return raw;
+  const out: Record<string, unknown> = { ...raw };
+  for (const [name, { celsius, convert }] of Object.entries(FAHRENHEIT_SETTINGS)) {
+    const value = out[name];
+    if (value === undefined) continue;
+    delete out[name];
+    if (typeof value !== "number") ctx.addIssue({ code: "custom", path: [name], message: "Expected a number" });
+    else if (out[celsius] !== undefined) ctx.addIssue({ code: "custom", path: [name], message: `Set ${name} or ${celsius}, not both` });
+    else out[celsius] = convert(value);
+  }
+  return out;
+}
+
+const SettingsSchema = z
   .object({
     address: AddressSchema,
     /** Skips geocoding, for addresses the geocoders get wrong. */
@@ -90,7 +115,8 @@ export const ConfigSchema = z
   .refine((c) => c.minCelsius <= c.baselineCelsius && c.baselineCelsius <= c.maxCelsius, {
     message: "baselineCelsius must lie between minCelsius and maxCelsius",
   });
-export type Config = z.infer<typeof ConfigSchema>;
+export const ConfigSchema = z.preprocess(convertFahrenheit, SettingsSchema);
+export type Config = z.infer<typeof SettingsSchema>;
 
 /** Reads and checks the config file; the error names the file and the setting that's wrong. */
 export function loadConfig(file: string): Config {

@@ -34,5 +34,11 @@
     "kind": "same",
     "a": "cold-sunny-morning-room-caught-up",
     "b": "cold-sunny-morning-catching-up"
+  },
+  {
+    "description": "A thermostat in °F doesn't change the offset",
+    "kind": "same",
+    "a": "storm-night",
+    "b": "storm-night-fahrenheit"
   }
 ]
