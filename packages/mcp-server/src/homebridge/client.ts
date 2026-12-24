@@ -160,6 +160,8 @@ export function toStatus({ thermostat, eco, occupancy }: HomeServices, now = new
     mode,
     eco: eco ? (isOn(eco) ? "MANUAL_ECO" : "OFF") : "UNKNOWN",
     occupancy: occupancy ? (isOn(occupancy) ? "OCCUPIED" : "UNOCCUPIED") : "UNKNOWN",
+    // HomeKit: 0 is Celsius, 1 Fahrenheit. homebridge-nest passes on the Nest's own setting.
+    temperatureUnit: num(v.TemperatureDisplayUnits) === 1 ? "FAHRENHEIT" : "CELSIUS",
     heatSetpointCelsius: mode === "HEATCOOL" ? heatThreshold : mode === "HEAT" ? target : null,
     coolSetpointCelsius: mode === "HEATCOOL" ? coolThreshold : mode === "COOL" ? target : null,
     ambientCelsius: num(v.CurrentTemperature),

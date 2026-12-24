@@ -10,7 +10,8 @@ An AI agent that adjusts a Nest thermostat's heat setpoint to the weather. The h
 ## Before you start
 
 - **What you need:** a Nest thermostat in [Homebridge](https://homebridge.io) through homebridge-nest, Node 26 or Docker, and an Anthropic API key (see "Cost").
-- **Heating only.** The agent works only while the thermostat is in HEAT mode; it doesn't handle cooling or HEAT/COOL. All temperatures are in °C.
+- **Heating only.** The agent works only while the thermostat is in HEAT mode; it doesn't handle cooling or HEAT/COOL.
+- **°C or °F:** the agent follows the unit the thermostat is set to (see "Temperature units"). Wind and rain are always in km/h and mm.
 - **It controls real heating, at your own risk.** It starts in a dry run, which only logs what it would do. Look at a day or so of decisions before setting `"dryRun": false`. The software comes without any warranty (see [LICENSE](LICENSE)).
 - **Homebridge has to run in insecure mode** for the agent to control anything. Then anyone who can reach Homebridge can control its accessories, so keep it on a trusted home network and never expose it to the internet.
 
@@ -71,7 +72,7 @@ graph TD;
 4. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
 5. **readWeather** gets the current weather and a 6-hour forecast. If nothing that matters has changed since the last decision and that decision is under 2 h old, the agent reuses it instead of asking Claude again. "Nothing that matters" means the readings are still in the same coarse steps (wind, rain, cloud, sun, outdoor and indoor temperature, humidity). Each threshold the prompt names (wind at 15 and 25 km/h, gusts at 40, cold below 5 °C, mild above 15 °C, strong sun above 300 W/m², a room 1 °C above both the setpoint and the baseline) is a step edge, so crossing one always asks Claude again. The thresholds are defined once, in `THRESHOLDS` in [policy.ts](packages/agent/src/policy.ts), and the prompt quotes them from there.
 6. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It also gets its previous answer, if that is under 6 h old, with the readings that answer was based on, and keeps that offset unless the conditions have really changed. Otherwise, a borderline evening (7 °C, calm) can get +0.5 one tick and +0 the next. The prompt tells it what kind of heating it is (`heatingSystem` in the config) and how slowly it warms the house (the hours per degree learned from the log: see "How fast the heating warms the house"), so a room still catching up to the setpoint is no reason to raise the offset, and a change in the weather that passes within an hour or two isn't worth following. It can call the read-only tools (for example for a longer forecast). It never gets the tools that set the temperature or turn Eco off.
-7. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to 0.5 °C, ignores changes under 0.5 °C, and allows at most one change every 40 minutes. If something else (usually the Nest's own schedule) has undone the last change, it doesn't count.
+7. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to the thermostat's steps (0.5 °C, or 1 °F), ignores changes smaller than a step, and allows at most one change every 40 minutes. If something else (usually the Nest's own schedule) has undone the last change, it doesn't count.
 8. **apply** sets the new setpoint through Homebridge (or only logs it in a dry run).
 
 The state that carries over between ticks (the last setpoint, the hold, the last decision) is stored by a LangGraph SQLite checkpointer in `data/agent.sqlite`.
@@ -88,7 +89,7 @@ Requires Node 26 (any 26.x; pinned in `.node-version` and `engines`). With nvs, 
 2. **`.env`**: copy `.env.example` to `.env` and fill in:
    - `ANTHROPIC_API_KEY`, from the Claude Console (platform.claude.com) → API keys;
    - `HOMEBRIDGE_URL` (default `http://homebridge.local:8581`), `HOMEBRIDGE_USERNAME` and `HOMEBRIDGE_PASSWORD`.
-3. **`config/config.json`**: copy `config/config.example.json` and set your postal code and country. It is gitignored because it says where you live (see "Configuration" below).
+3. **`config/config.json`**: copy `config/config.example.json` (or `config/config.example.fahrenheit.json`, with the temperatures in °F) and set your postal code and country. It is gitignored because it says where you live (see "Configuration" below).
 4. `npm install`, then `npm run accessories`. This signs in to Homebridge, lists the thermostats, switches and occupancy sensors, and shows what the agent will read. If the Eco switch isn't found automatically, set `HOMEBRIDGE_ECO_SWITCH_NAME` to its name; if your occupancy switch has another name, set `HOMEBRIDGE_OCCUPANCY_SWITCH_NAME`. With several thermostats, set `HOMEBRIDGE_THERMOSTAT_NAME`.
 5. `npm run once` runs one tick in a dry run: it logs what it would do and changes nothing. (`npm run once:live` runs one tick for real.)
 6. `npm start` runs on the schedule. It stays in dry-run mode until you set `"dryRun": false` in the config, or start it with `npm run start:live`.
@@ -157,9 +158,9 @@ Then set `"dryRun": false` in the Pi's `config/config.json` when you want the ag
 |---|---|---|
 | `address` | required | `postalCode` and `country` (two-letter code). Other fields are ignored. Geocoded once with OpenStreetMap Nominatim (fallback: Open-Meteo's geocoder) and cached in `data/location.json`. The timezone comes from the coordinates. |
 | `locationOverride` | none | `{ latitude, longitude, timezone }`, which skips geocoding. The coordinates are rounded to two decimals (about 1 km). |
-| `baselineCelsius` | 20.5 | The comfortable setpoint on a calm, dry day. |
-| `maxOffsetCelsius` | 1.5 | The furthest the agent moves away from the baseline. |
-| `minCelsius` / `maxCelsius` | 18 / 22.5 | Hard limits. The MCP server also refuses anything outside 15–25 °C. |
+| `baselineCelsius` or `baselineFahrenheit` | 20.5 °C | The comfortable setpoint on a calm, dry day. |
+| `maxOffsetCelsius` or `maxOffsetFahrenheit` | 1.5 °C (3 °F) | The furthest the agent moves away from the baseline. |
+| `minCelsius` / `maxCelsius` or `minFahrenheit` / `maxFahrenheit` | 18 / 22.5 °C | Hard limits. The MCP server also refuses anything outside 15–25 °C (59–77 °F). |
 | `schedule` | 08:00–23:45 daily | `default`: a list of `{start, end}` windows. `overrides`: per weekday (`mon`…`sun`), e.g. `"sat": [{"start": "09:00", "end": "23:45"}]`; `[]` means not on that day. A window may run past midnight. |
 | `intervalMinutes` | 20 | How often a tick runs. |
 | `minChangeIntervalMinutes` | 40 | The shortest time between two changes. |
@@ -170,6 +171,17 @@ Then set `"dryRun": false` in the Pi's `config/config.json` when you want the ag
 | `heatingChangedOn` | none | The date (`"YYYY-MM-DD"`) the heating equipment last changed, e.g. a new water heater: warm-up runs before it are ignored. |
 | `dryRun` | true | Only log what the agent would do. Set it to `false` to let it set the thermostat. |
 | `model` / `effort` | `claude-opus-5-5` / `low` | The Claude model, and how much it thinks (`low` is plenty for this). |
+
+### Temperature units
+
+There is nothing to configure: the agent reads the unit from the thermostat at every tick, so changing it on the Nest is enough. For a thermostat in °F:
+
+- setpoints are whole °F, and each step of Claude's offset is 1 °F (for one in °C, 0.5 °C);
+- the log's text and Claude's explanations are in °F.
+
+Inside, everything stays in °C, as in HomeKit: Claude decides in °C steps and the code converts, so the rules and the eval's results hold for both. The other fields in `data/decisions.log` are always in °C too.
+
+The settings can be given in either unit, whatever the thermostat uses: `baselineFahrenheit`, `maxOffsetFahrenheit`, `minFahrenheit` and `maxFahrenheit` instead of the `...Celsius` ones, for example `"baselineFahrenheit": 69`. [config.example.fahrenheit.json](config/config.example.fahrenheit.json) has them all.
 
 ## Logs
 
@@ -189,7 +201,7 @@ It also appends one JSON line per tick to `data/decisions.log`, for going throug
 
 The prompt tells Claude how long the heating takes to raise the room by 1 °C, after a cold night and once the house is warm. The agent learns both from the decision log ([heating.ts](packages/agent/src/heating.ts)): every tick logs the indoor temperature and whether the heating is running, paused ticks included.
 
-- **A warm-up run** is a stretch of ticks with the heating running. The Nest reports the indoor temperature in 0.5 °C steps, so a run is measured between the ticks where the reading goes up: between the first and the last, the room warmed by exactly that many steps. A run needs at least two steps up. Runs where the reading goes down, or with a gap in the ticks (a restart), don't count.
+- **A warm-up run** is a stretch of ticks with the heating running. The Nest reports the indoor temperature in steps (0.5 °C or 1 °F), so a run is measured between the ticks where the reading goes up: between the first and the last, the room warmed by exactly that many steps. A run needs at least two steps up. Runs where the reading goes down, or with a gap in the ticks (a restart), don't count.
 - **Two groups:** a run that starts after the heating has been off for 6 hours or more (usually the night setback, when the walls and furniture have cooled too), and the rest ("once the house is warm").
 - **The average** weighs recent runs more (a half-life of 6 weeks) and ignores runs older than 6 months, so it follows the equipment as it ages. After a known change, set `heatingChangedOn` in the config to ignore the runs before it.
 - **In the prompt:** a group needs two runs before its number replaces the fixed estimate (2 to 3 hours after a cold night, 1 hour once warm). The number is rounded to the half hour, so the prompt only changes when the measurement really moves.
@@ -221,7 +233,7 @@ Each case is reported as `ok` (the same answer every time, in range), `VARIES` (
 - **Its own config.** The expected ranges assume a baseline of 20.5 °C, so the eval uses [packages/agent/eval/config.json](packages/agent/eval/config.json) rather than yours. To try your own settings (heating system, model, effort), set the environment variable `SMART_THERMOSTAT_CONFIG` to the full path of your `config/config.json`; with another baseline, some cases can then fail although nothing is wrong.
 - **Same request as production.** The prompt is built by the agent's own code, and the tool definitions are the MCP server's. The tools answer from the case, though, so nothing reads Homebridge or today's weather, and a case gives the same input every time.
 - **Reports** go to `data/eval/`, one JSON file per run. Each run is compared with the previous report: the output lists the cases whose answers changed, and whether the prompt, model or effort changed in between.
-- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so all the cases × 5 runs (20 cases so far) is about as many calls as the agent makes in a few days.
+- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so all the cases × 5 runs (22 cases so far) is about as many calls as the agent makes in a few days.
 - **Real cases.** Each tick that asks Claude records in `data/decisions.log` what it sent (`situation`), and `npm run eval:capture` turns it into a case without the location. The case still says when somebody was home and has the exact weather, which could give away where: before publishing one, change its dates and round its numbers. Ticks logged before that, and ticks that reused a decision, have none. Add `expect` once you know what the answer should have been, for example after someone changed the setpoint by hand. To get the Pi's log: `ssh pi@homebridge.local "docker exec thermostat-agent cat /app/data/decisions.log" > data/pi-decisions.log`.
 
 ## Cost

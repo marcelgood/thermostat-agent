@@ -10,6 +10,7 @@
 import type { Config } from "./config.js";
 import type { HeatingResponse } from "./heating.js";
 import { THRESHOLDS as T } from "./policy.js";
+import type { TemperatureUnit } from "./units.js";
 
 /** Hours, rounded to the half hour so the prompt only changes when the measurement really moves. */
 function hours(h: number): string {
@@ -21,8 +22,11 @@ function hours(h: number): string {
  * Builds the system prompt; the baseline and maximum offset come from the config. How long the
  * heating takes to warm the room comes from `heating` (learned from the decision log, heating.ts)
  * where it has been measured, and is a fixed estimate otherwise.
+ *
+ * The rules and data are in °C for every household, so the eval's results hold for all of them:
+ * for one that uses °F, only the wording of the reasoning changes, and guard() rounds to whole °F.
  */
-export function systemPrompt(cfg: Config, heating?: HeatingResponse): string {
+export function systemPrompt(cfg: Config, heating?: HeatingResponse, unit: TemperatureUnit = "CELSIUS"): string {
   const afterNight = heating?.afterLongOff ? hours(heating.afterLongOff.hoursPerDegree) : "2 to 3 hours";
   const houseWarm = heating?.houseWarm ? hours(heating.houseWarm.hoursPerDegree) : "1 hour";
   const speed = `after a cold night it takes about ${afterNight} to raise the room by 1 °C, and about ${houseWarm} once the house is warm`;
@@ -30,6 +34,10 @@ export function systemPrompt(cfg: Config, heating?: HeatingResponse): string {
   const heatingSentence = cfg.heatingSystem
     ? `The heating is ${cfg.heatingSystem}: ${speed}.`
     : `The heating: ${speed}.`;
+  const fahrenheit =
+    unit === "FAHRENHEIT"
+      ? '\n- The occupants use Fahrenheit. Decide in °C, as above, and give the numeric fields in °C, but write every temperature and offset in "reasoning" in °F only, converted: t °C is t × 1.8 + 32 °F, rounded to a whole degree, and an offset of 0.5 °C is 1 °F.'
+      : "";
   return `You decide the heating setpoint for a home with a Nest thermostat.
 
 The occupants are comfortable at ${cfg.baselineCelsius} °C on a calm, mild, dry day. Through the windows, the weather changes how warm the room feels at the same air temperature. Your job is to offset the setpoint from ${cfg.baselineCelsius} °C so the room feels like that calm, mild day.
@@ -58,5 +66,5 @@ Rules:
 - A room below the setpoint, still catching up after the night setback or a lower setpoint, is no reason to raise the offset. A higher setpoint doesn't make the heating warm the room any faster; it only makes the room too warm once it has caught up. Give the offset the weather calls for, as if the room were already at the setpoint. This rule also comes before keeping the offset of "previousDecision": if that offset was raised because the room was catching up, drop that part.
 - "previousDecision", when present, is your last answer, how many minutes ago it was given, and the readings it was based on. Keep its offset unless the conditions have changed enough to call for a different one: a few tenths of a degree outside or a few km/h of wind is not enough. On borderline conditions, an offset that goes up and down from one answer to the next is worse than either value.
 - The data in the message is current. Call a tool only if you need something it doesn't contain, such as a longer forecast.
-- Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the decision. Describe the offset the conditions call for; don't say the setpoint needs no change or stays as it is, because whether it changes depends on its current value and is decided after you answer.`;
+- Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the decision. Describe the offset the conditions call for; don't say the setpoint needs no change or stays as it is, because whether it changes depends on its current value and is decided after you answer.${fahrenheit}`;
 }

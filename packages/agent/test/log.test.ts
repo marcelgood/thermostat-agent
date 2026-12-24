@@ -48,6 +48,22 @@ describe("describeTick", () => {
     );
     expect(text).not.toContain("{");
   });
+  it("uses °F for a thermostat in °F", () => {
+    const f = { ...status, temperatureUnit: "FAHRENHEIT" as const, heatSetpointCelsius: 20.6, ambientCelsius: 20 };
+    const factors = [{ factor: "wind" as const, effectCelsius: 1 }, { factor: "sun" as const, effectCelsius: -0.5 }];
+    const s = state({ status: f, weather, decision: { ...decision, offsetCelsius: 0.5, factors }, applied: { celsius: 21.1, dryRun: false } });
+    expect(describeTick(s)).toBe(
+      [
+        "Sun 22:09  set 69 → 70 °F (offset +1 °F)",
+        "  Inside:  68 °F, 52 % humidity, heating off, setpoint 69 °F, HEAT, occupied",
+        "  Outside: 38 °F (feels like 30), wind 28 km/h (gusts 45), 90 % cloud, 0.4 mm rain, night",
+        "  Claude: windy",
+        "  Factors: wind +2, sun -1",
+      ].join("\n"),
+    );
+    // The record's own fields stay in °C: heating.ts and the eval read them.
+    expect(tickRecord(s)).toMatchObject({ thermostat: { indoor: 20, currentSetpoint: 20.6 }, decision: { offset: 0.5 } });
+  });
   it("prints only what a paused tick has", () => {
     expect(describeTick(state({ paused: "outside the schedule" }))).toBe(
       "Sun 22:09  paused: outside the schedule\n  Inside:  21 °C, 52 % humidity, heating off, setpoint 21 °C, HEAT, occupied",

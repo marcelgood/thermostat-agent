@@ -34,6 +34,7 @@ describe("toStatus", () => {
       mode: "HEAT",
       eco: "OFF",
       occupancy: "OCCUPIED",
+      temperatureUnit: "FAHRENHEIT",
       heatSetpointCelsius: 20.5,
       coolSetpointCelsius: null,
       ambientCelsius: 20.1,
@@ -41,6 +42,12 @@ describe("toStatus", () => {
       hvacStatus: "HEATING",
       fetchedAt: "2027-01-13T20:00:00.000Z",
     });
+  });
+
+  it("reads the unit the thermostat is set to", () => {
+    const unit = (TemperatureDisplayUnits: number) => toStatus({ thermostat: { ...thermostat, values: { ...thermostat.values, TemperatureDisplayUnits } }, eco, occupancy: undefined }).temperatureUnit;
+    expect(unit(0)).toBe("CELSIUS");
+    expect(unit(1)).toBe("FAHRENHEIT");
   });
 
   it("reads Eco from the switch, and OFF/HEATCOOL modes", () => {

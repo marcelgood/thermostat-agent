@@ -97,6 +97,14 @@ describe("claudeDecider", () => {
     expect(JSON.stringify(fake.requests[1]!.messages)).not.toContain("heatingResponse");
   });
 
+  it("asks for the reasoning in °F for a thermostat in °F, and leaves the prompt alone otherwise", async () => {
+    const fake = fakeAnthropic([message([{ type: "text", text: JSON.stringify(answer) }], "end_turn")]);
+    await claudeDecider(config, fakeTools([]), { createClient: fake.createClient })({ ...situation, temperatureUnit: "FAHRENHEIT" });
+    expect(JSON.stringify(fake.requests[0]!.system)).toContain("in °F only");
+    expect(JSON.stringify(fake.requests[0]!.messages)).not.toContain("temperatureUnit");
+    expect(systemPrompt(config)).not.toContain("°F");
+  });
+
   it("names the kind of heating when the config does", () => {
     expect(systemPrompt(config)).toContain("The heating: after a cold night it takes about 2 to 3 hours");
     expect(systemPrompt({ ...config, heatingSystem: "a gas furnace with forced air" })).toContain(

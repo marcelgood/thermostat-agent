@@ -77,7 +77,7 @@ server.registerTool(
     title: "Thermostat status",
     description:
       "Reads the Nest thermostat: mode (HEAT/COOL/HEATCOOL/OFF), eco (MANUAL_ECO or OFF), heat setpoint, " +
-      "indoor temperature and humidity, whether the heating is running, and connectivity. Temperatures in °C. " +
+      "indoor temperature and humidity, whether the heating is running, and connectivity. Temperatures in °C; temperatureUnit is what the thermostat shows. " +
       "Also occupancy (OCCUPIED, UNOCCUPIED or UNKNOWN): whether anybody is home.",
     annotations: { readOnlyHint: true, openWorldHint: true },
   },

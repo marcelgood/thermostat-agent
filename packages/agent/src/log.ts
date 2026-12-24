@@ -2,17 +2,26 @@
  * The decision log. Each tick appends one JSON line to data/decisions.log, recording what the
  * agent saw, what the model proposed, what the guard made of it and what was written: enough to
  * judge and tune the agent's behaviour afterwards. stdout (`docker compose logs`) gets the same
- * tick as a few lines of plain text (describeTick).
+ * tick as a few lines of plain text (describeTick). The text, the record's summary included, is
+ * in the thermostat's unit; the record's other fields are always in °C.
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { GraphState } from "./graph.js";
+import { difference, formatTemperature, type TemperatureUnit } from "./units.js";
+
+const unitOf = (s: GraphState): TemperatureUnit => s.tick.status?.temperatureUnit ?? "CELSIUS";
+const SYMBOL: Record<TemperatureUnit, string> = { CELSIUS: "°C", FAHRENHEIT: "°F" };
 
 /** One readable line: what happened this tick, e.g. "would set 21 → 21.5 °C (dry run) (offset +1 °C)". */
 export function summary(s: GraphState, outcome: string): string {
   const t = s.tick;
-  const current = t.status?.heatSetpointCelsius;
-  const offset = t.decision ? ` (offset ${t.decision.offsetCelsius >= 0 ? "+" : ""}${t.decision.offsetCelsius} °C${t.decisionReused ? ", reused" : ""})` : "";
+  const unit = unitOf(s);
+  const show = (c: number | null | undefined) => (c === null || c === undefined ? `${c}` : formatTemperature(c, unit));
+  const current = show(t.status?.heatSetpointCelsius);
+  /** The current setpoint without its unit, for "21 → 21.5 °C". */
+  const from = current.replace(/ °[CF]$/, "");
+  const offset = t.decision ? ` (offset ${signed(difference(t.decision.offsetCelsius, unit))} ${SYMBOL[unit]}${t.decisionReused ? ", reused" : ""})` : "";
   // An offset of 0 that still changes the setpoint is a return to the baseline: say so, or the
   // headline reads like a change nothing asked for.
   const back = t.decision?.offsetCelsius === 0 ? ", back to the baseline" : "";
@@ -24,11 +33,11 @@ export function summary(s: GraphState, outcome: string): string {
     case "would-turn-eco-off":
       return "would turn Eco off: somebody is home (dry run)";
     case "set":
-      return `set ${current} → ${t.applied!.celsius} °C${back}${offset}`;
+      return `set ${from} → ${show(t.applied!.celsius)}${back}${offset}`;
     case "would-set":
-      return `would set ${current} → ${t.applied!.celsius} °C${back} (dry run)${offset}`;
+      return `would set ${from} → ${show(t.applied!.celsius)}${back} (dry run)${offset}`;
     default:
-      return `kept ${current} °C: ${t.guard?.reason ?? "no change"}${offset}`;
+      return `kept ${current}: ${t.guard?.reason ?? "no change"}${offset}`;
   }
 }
 
@@ -110,14 +119,16 @@ export function describeTick(s: GraphState): string {
   const t = s.tick;
   const lines = [`${t.localTime ?? t.now}  ${summary(s, outcomeOf(s))}`];
   const th = t.status;
+  const unit = unitOf(s);
+  const show = (c: number) => formatTemperature(c, unit);
   if (th) {
     lines.push(
       "  Inside:  " +
         joined([
-          known(th.ambientCelsius, (c) => `${c} °C`),
+          known(th.ambientCelsius, show),
           known(th.humidityPercent, (h) => `${h} % humidity`),
           known(th.hvacStatus, hvacText),
-          known(th.heatSetpointCelsius, (c) => `setpoint ${c} °C`),
+          known(th.heatSetpointCelsius, (c) => `setpoint ${show(c)}`),
           `${th.mode}${th.eco !== "OFF" ? `, Eco ${th.eco}` : ""}`,
           th.occupancy.toLowerCase(),
         ]),
@@ -128,7 +139,7 @@ export function describeTick(s: GraphState): string {
     lines.push(
       "  Outside: " +
         joined([
-          `${w.temperatureCelsius} °C (feels like ${w.apparentTemperatureCelsius})`,
+          `${show(w.temperatureCelsius)} (feels like ${show(w.apparentTemperatureCelsius).replace(/ °[CF]$/, "")})`,
           `wind ${w.windSpeedKmh} km/h (gusts ${w.windGustsKmh})`,
           `${w.cloudCoverPercent} % cloud`,
           w.precipitationMm > 0 ? `${w.precipitationMm} mm rain` : "dry",
@@ -139,7 +150,7 @@ export function describeTick(s: GraphState): string {
   const d = t.decision;
   if (d) {
     lines.push(`  Claude${t.decisionReused ? " (earlier answer, reused)" : ""}: ${d.reasoning}`);
-    if (d.factors.length) lines.push("  Factors: " + d.factors.map((f) => `${f.factor.replaceAll("_", " ")} ${signed(f.effectCelsius)}`).join(", "));
+    if (d.factors.length) lines.push("  Factors: " + d.factors.map((f) => `${f.factor.replaceAll("_", " ")} ${signed(difference(f.effectCelsius, unit))}`).join(", "));
   }
   if (s.holdUntil && !t.paused?.startsWith("manual change")) lines.push(`  Holding a manual change until ${s.holdUntil}`);
   return lines.join("\n");

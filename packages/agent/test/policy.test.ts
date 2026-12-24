@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ScheduleSchema } from "../src/config.js";
-import { gate, guard, inputsKey, isManualOverride, roundToHalf, THRESHOLDS } from "../src/policy.js";
+import { gate, guard, inputsKey, isManualOverride, THRESHOLDS } from "../src/policy.js";
+import { toFahrenheit } from "../src/units.js";
 
 const cfg = {
   baselineCelsius: 20.5,
@@ -14,14 +15,6 @@ const LA = "America/Los_Angeles";
 const noon = new Date("2027-01-13T20:00:00Z"); // 12:00 PST
 const night = new Date("2027-01-14T07:00:00Z"); // 23:00 PST on the 13th
 const heating = { connectivity: "ONLINE", mode: "HEAT", eco: "OFF", occupancy: "OCCUPIED", heatSetpointCelsius: 20.5 };
-
-describe("roundToHalf", () => {
-  it("rounds to Nest's 0.5 °C steps", () => {
-    expect(roundToHalf(20.74)).toBe(20.5);
-    expect(roundToHalf(20.75)).toBe(21);
-    expect(roundToHalf(21.2)).toBe(21);
-  });
-});
 
 describe("guard", () => {
   const base = { currentCelsius: 20.5, lastChangeAt: null, now: noon };
@@ -55,6 +48,31 @@ describe("guard", () => {
     expect(guard({ ...base, offsetCelsius: 1, lastChangeAt: twoTicksAgo }, cfg)).toMatchObject({ action: "set" });
     const tooSoon = new Date(noon.getTime() - 38 * 60_000).toISOString();
     expect(guard({ ...base, offsetCelsius: 1, lastChangeAt: tooSoon }, cfg)).toMatchObject({ action: "keep" });
+  });
+
+  describe("with the thermostat in °F", () => {
+    const unit = "FAHRENHEIT" as const;
+    const f = (celsius: number) => toFahrenheit(celsius);
+    it("moves 1 °F for every 0.5 °C of offset, whatever the baseline", () => {
+      for (const baselineCelsius of [20, 20.3, 20.5, 20.6, 21.1]) {
+        const base69 = Math.round(f(baselineCelsius));
+        for (const [offsetCelsius, degrees] of [[-1.5, -3], [-1, -2], [-0.5, -1], [0, 0], [0.5, 1], [1, 2], [1.5, 3]] as const) {
+          const r = guard({ ...base, offsetCelsius, unit }, { ...cfg, baselineCelsius, minCelsius: 15, maxCelsius: 25 });
+          expect(f(r.targetCelsius), `${baselineCelsius} ${offsetCelsius}`).toBeCloseTo(base69 + degrees, 0);
+        }
+      }
+    });
+    it("counts 1 °F as a change, and the same °F as none", () => {
+      // 69 °F is 20.6 °C and 70 °F is 21.1 °C.
+      expect(guard({ ...base, currentCelsius: 20.6, offsetCelsius: 0.5, unit }, cfg)).toMatchObject({ action: "set", targetCelsius: 21.1, reason: "69 °F → 70 °F" });
+      expect(guard({ ...base, currentCelsius: 21.11, offsetCelsius: 0.5, unit }, cfg)).toMatchObject({ action: "keep", reason: "target 70 °F is what is set now" });
+    });
+    it("doesn't round across a limit", () => {
+      // The 22.5 °C limit is 72.5 °F: 72 °F, not 73.
+      const r = guard({ ...base, offsetCelsius: 1.5, unit }, { ...cfg, baselineCelsius: 21.7 });
+      expect(f(r.targetCelsius)).toBeCloseTo(72, 0);
+      expect(r.targetCelsius).toBeLessThanOrEqual(22.5);
+    });
   });
 
   it("says how long ago the last change was in whole minutes, rounded down", () => {
