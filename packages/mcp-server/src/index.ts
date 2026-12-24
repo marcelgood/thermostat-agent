@@ -139,10 +139,10 @@ server.registerTool(
 server.registerTool(
   "resolve_location",
   {
-    title: "Resolve address",
+    title: "Resolve postal code",
     description:
-      "Geocodes a home address to latitude, longitude and IANA timezone. Postal code and country are required; " +
-      "street, city and state make it more precise. Cached per address.",
+      "Geocodes a postal code to approximate coordinates (about 1 km), the city's name and the IANA timezone. " +
+      "Cached per postal code.",
     inputSchema: AddressSchema.shape,
     annotations: { readOnlyHint: true, openWorldHint: true },
   },

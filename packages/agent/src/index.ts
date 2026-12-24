@@ -49,7 +49,7 @@ async function main(): Promise<void> {
   const mcp = await connectMcp();
   const location = await resolveLocation(config, mcp.port);
   // Status lines go to stderr; stdout carries only the tick reports.
-  console.error(`Location: ${location.displayName} (${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}), ${location.timezone}`);
+  console.error(`Location: ${location.displayName} (${location.latitude.toFixed(2)}, ${location.longitude.toFixed(2)}), ${location.timezone}`);
   console.error(`Mode: ${config.dryRun ? "dry run (no changes)" : "live"}, model ${config.model}, every ${config.intervalMinutes} min`);
 
   mkdirSync(dataDir, { recursive: true });
