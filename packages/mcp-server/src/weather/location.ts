@@ -35,8 +35,9 @@ export interface ResolvedLocation {
   source: "nominatim" | "open-meteo-geocoding";
 }
 
-// Nominatim's usage policy asks for an identifying User-Agent; a generic app name, no personal details.
-const USER_AGENT = "SmartThermostat/0.1 (personal home automation)";
+// Nominatim's usage policy asks for a User-Agent that identifies the application: its name and
+// repository, nothing about the user.
+const USER_AGENT = "SmartThermostat/0.1 (+https://github.com/marcelgood/thermostat-agent)";
 
 /**
  * The cache key for an address: a hash of its normalized parts, so differences in case or

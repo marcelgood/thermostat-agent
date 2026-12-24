@@ -77,4 +77,9 @@ $newId = ssh $PiHost "docker image inspect -f '{{.Id}}' $image"
 if ($oldId -and $oldId -ne $newId) {
   Invoke-Checked "Removing the previous image" { ssh $PiHost "docker image rm $oldId" }
 }
+# Without "dryRun": false in its config, the agent only logs; say so, because nothing else would.
+ssh $PiHost "grep -Eq '.dryRun.[[:space:]]*:[[:space:]]*false' $RemoteDir/config/config.json"
+if ($LASTEXITCODE -ne 0) {
+  Write-Warning "The agent on the Pi is in a dry run: it doesn't set the thermostat. To change that, set `"dryRun`": false in ~/$RemoteDir/config/config.json and run 'docker compose restart' there."
+}
 Write-Host "Done. Follow the decisions with: ssh $PiHost 'cd $RemoteDir && docker compose logs -f'"

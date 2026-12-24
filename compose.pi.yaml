@@ -9,8 +9,9 @@ services:
     # Never look for the image in a registry: it only exists on the Pi, loaded by the deploy script.
     pull_policy: never
     container_name: thermostat-agent
-    # Live: the agent sets the thermostat. For a dry run, change this to --dry-run.
-    command: ["node", "packages/agent/dist/index.js", "--live"]
+    # "dryRun" in config/config.json decides whether the agent sets the thermostat (false) or only
+    # logs what it would do (true, the default).
+    command: ["node", "packages/agent/dist/index.js"]
     # The Pi's own network, so Homebridge is at localhost: set HOMEBRIDGE_URL=http://localhost:8581
     # in the Pi's .env. homebridge.local doesn't resolve inside the container (no mDNS there).
     network_mode: host

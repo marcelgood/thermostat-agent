@@ -7,6 +7,25 @@ An AI agent that adjusts a Nest thermostat's heat setpoint to the weather. The h
 - **Presence:** the agent pauses while nobody is home, going by a "Home Occupied" switch in Homebridge, which knows sooner and better than the Nest. When somebody is home and the Nest is in Eco anyway (it goes into Eco when nobody walks past it for a while), the agent turns Eco off.
 - **Safety:** the model only proposes an offset. Code clamps, rounds and rate-limits it, and only that code writes the setpoint.
 
+## Before you start
+
+- **What you need:** a Nest thermostat in [Homebridge](https://homebridge.io) through homebridge-nest, Node 26 or Docker, and an Anthropic API key (see "Cost").
+- **Heating only.** The agent works only while the thermostat is in HEAT mode; it doesn't handle cooling or HEAT/COOL. All temperatures are in °C.
+- **It controls real heating, at your own risk.** It starts in a dry run, which only logs what it would do. Look at a day or so of decisions before setting `"dryRun": false`. The software comes without any warranty (see [LICENSE](LICENSE)).
+- **Homebridge has to run in insecure mode** for the agent to control anything. Then anyone who can reach Homebridge can control its accessories, so keep it on a trusted home network and never expose it to the internet.
+
+### What leaves your home
+
+| Goes to | What |
+|---|---|
+| Anthropic (Claude) | The location (coordinates and the name the geocoder matched, which can include the street), the thermostat's readings, whether somebody is home, the weather, and the previous decision |
+| Open-Meteo | The coordinates |
+| OpenStreetMap Nominatim | The address in the config, once, to find the coordinates |
+
+A postal code and country are precise enough for the weather. Leave out the street and city if you'd rather not send them, or set `locationOverride` to rounded coordinates: then nothing goes to Nominatim, and Claude gets only those coordinates. Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks people not to submit personal data, and allows only light use; the agent looks an address up once and caches the result.
+
+Everything else stays on your machine: the settings, the state and the decision log, which records when somebody was home.
+
 ## How a tick works
 
 The graph, as LangGraph draws it (`drawMermaid()`), with the branch conditions added as labels. Dotted edges are conditional.
@@ -69,7 +88,7 @@ Requires Node 26 (any 26.x; pinned in `.node-version` and `engines`). With nvs, 
 2. **`.env`**: copy `.env.example` to `.env` and fill in:
    - `ANTHROPIC_API_KEY`, from the Claude Console (platform.claude.com) → API keys;
    - `HOMEBRIDGE_URL` (default `http://homebridge.local:8581`), `HOMEBRIDGE_USERNAME` and `HOMEBRIDGE_PASSWORD`.
-3. **`config/config.json`**: copy `config/config.example.json` and set your address. It is gitignored because it holds a home address (see "Configuration" below).
+3. **`config/config.json`**: copy `config/config.example.json` and set your address (a postal code and country are enough). It is gitignored because it holds a home address (see "Configuration" below).
 4. `npm install`, then `npm run accessories`. This signs in to Homebridge, lists the thermostats, switches and occupancy sensors, and shows what the agent will read. If the Eco switch isn't found automatically, set `HOMEBRIDGE_ECO_SWITCH_NAME` to its name; if your occupancy switch has another name, set `HOMEBRIDGE_OCCUPANCY_SWITCH_NAME`. With several thermostats, set `HOMEBRIDGE_THERMOSTAT_NAME`.
 5. `npm run once` runs one tick in a dry run: it logs what it would do and changes nothing. (`npm run once:live` runs one tick for real.)
 6. `npm start` runs on the schedule. It stays in dry-run mode until you set `"dryRun": false` in the config, or start it with `npm run start:live`.
@@ -78,9 +97,10 @@ In PowerShell, use these scripts rather than passing arguments after `--`: Power
 
 ## Running in Docker
 
-[compose.yaml](compose.yaml) runs the agent **live** in a container that restarts by itself (`restart: unless-stopped`, so also after a reboot once Docker Desktop is running).
+[compose.yaml](compose.yaml) runs the agent in a container that restarts by itself (`restart: unless-stopped`, so also after a reboot once Docker Desktop is running).
 
 - The secrets come from `.env` (`env_file`); `config/config.json` is mounted read-only. Neither is in the image ([.dockerignore](.dockerignore)).
+- It is a dry run until you set `"dryRun": false` in `config/config.json`.
 - State and the decision log live in the `thermostat-data` volume.
 - The agent passes the MCP server only the `HOMEBRIDGE_*` variables, not the Anthropic key.
 
@@ -92,7 +112,7 @@ In PowerShell, use these scripts rather than passing arguments after `--`: Power
 | One dry-run tick | `docker compose run --rm agent node packages/agent/dist/index.js --once --dry-run` |
 | Stop | `docker compose down` (keeps the volume; `down -v` deletes it) |
 
-After editing `config/config.json`, run `docker compose restart`. To run in dry-run mode, change `--live` to `--dry-run` in `compose.yaml`.
+After editing `config/config.json`, run `docker compose restart`.
 
 ## Running on a Raspberry Pi
 
@@ -129,7 +149,7 @@ Then edit the Pi's `.env` and set `HOMEBRIDGE_URL=http://localhost:8581` (or Hom
 docker compose run --rm agent node packages/agent/dist/index.js --once --dry-run
 ```
 
-Then start the agent with `docker compose up -d`. The commands in the table above work on the Pi too, in `~/thermostat-agent`, except "Start or update": `--build` doesn't apply there, so use the script instead. The state lives in the Pi's own `thermostat-data` volume, so the agent starts over there: the hold and the last decision don't carry over from the PC. Stop the PC's container (`docker compose down`) so that only one agent sets the thermostat.
+Then set `"dryRun": false` in the Pi's `config/config.json` when you want the agent to set the thermostat, and start it with `docker compose up -d`. The commands in the table above work on the Pi too, in `~/thermostat-agent`, except "Start or update": `--build` doesn't apply there, so use the script instead. The state lives in the Pi's own `thermostat-data` volume, so the agent starts over there: the hold and the last decision don't carry over from the PC. Stop the PC's container (`docker compose down`) so that only one agent sets the thermostat.
 
 ## Configuration (`config/config.json`)
 
@@ -146,9 +166,9 @@ Then start the agent with `docker compose up -d`. The commands in the table abov
 | `manualOverrideHoldMinutes` | 180 | How long a manual change is left alone. |
 | `maxDecisionAgeMinutes` | 120 | Ask Claude again after this long, even if the weather hasn't changed. |
 | `forecastHours` | 6 | Forecast hours included with each decision. The heating takes hours to warm the house, so Claude needs to see that far ahead. |
-| `heatingSystem` | none | The kind of heating, in a few words, e.g. `"a gas furnace with forced air"` or `"hydronic forced air (hot water through a fan coil), and the house warms slowly"`. It goes into the prompt's sentence "The heating is …: after a cold night it takes about … to raise the room by 1 °C". The wording moves borderline answers (leaving out "and the house warms slowly" did, in the eval), so run `npm run eval` after changing it. |
+| `heatingSystem` | none | The kind of heating, in a few words, e.g. `"a gas furnace with forced air"` or `"hydronic forced air (hot water through a fan coil), and the house warms slowly"`. It goes into the prompt's sentence "The heating is …: after a cold night it takes about … to raise the room by 1 °C". The wording moves borderline answers (leaving out "and the house warms slowly" did, in the eval), so run the eval with your config after changing it (see "Evaluating the decisions"). |
 | `heatingChangedOn` | none | The date (`"YYYY-MM-DD"`) the heating equipment last changed, e.g. a new water heater: warm-up runs before it are ignored. |
-| `dryRun` | true | Log only. |
+| `dryRun` | true | Only log what the agent would do. Set it to `false` to let it set the thermostat. |
 | `model` / `effort` | `claude-opus-5-5` / `low` | The Claude model, and how much it thinks (`low` is plenty for this). |
 
 ## Logs
@@ -183,7 +203,7 @@ The numbers travel to the decider in the situation (`heatingResponse`), which pu
 
 `npm run eval` asks Claude about a fixed set of situations, several times each, and reports how its answers compare with what they should be and how much they vary between runs. Use it before and after changing [prompt.ts](packages/agent/src/prompt.ts), the model or the effort, instead of judging the change from a few days of live ticks.
 
-- **Cases** are the files in [packages/agent/eval/cases](packages/agent/eval/cases): a `situation`, which is what the model is sent (the thermostat, the weather, the forecast, and optionally its previous answer), and optionally `expect`, a range for the offset (`{ "min": 0.5, "max": 1 }`; either end may be left out). A case without `expect` only shows whether the answers agree with each other. The cases hold no location: the eval adds the home's location from the config.
+- **Cases** are the files in [packages/agent/eval/cases](packages/agent/eval/cases): a `situation`, which is what the model is sent (the thermostat, the weather, the forecast, and optionally its previous answer), and optionally `expect`, a range for the offset (`{ "min": 0.5, "max": 1 }`; either end may be left out). A case without `expect` only shows whether the answers agree with each other. The cases hold no location: the eval adds the one from its config.
 - **Checks**, in [packages/agent/eval/checks.json](packages/agent/eval/checks.json), compare two cases' median answers: `notLower` (b's offset is at least a's, e.g. more wind never lowers it) or `same` (e.g. a few tenths of a degree don't change it).
 - The starter cases are made up, from the rules the prompt states. Their ranges test whether Claude follows the prompt, not whether the offsets feel right in the house. Nobody knows the right offsets yet, so add real cases as they turn up.
 
@@ -193,15 +213,16 @@ The numbers travel to the decider in the situation (`heatingResponse`), which pu
 | Every case, 10 times | `npm run eval 10` |
 | Only some cases, 3 times | `npm run eval borderline 3` (cases whose name contains "borderline") |
 | List the ticks that asked Claude | `npm run eval:capture` |
-| Save one of them as a case | `npm run eval:capture 2026-12-23T06:05 windy-evening` (the start of the tick's `at`, then a name) |
+| Save one of them as a case | `npm run eval:capture 2026-01-14T06:05 windy-evening` (the start of the tick's `at`, then a name) |
 | Read another log | add its path, e.g. `npm run eval:capture data/pi-decisions.log` |
 
 Each case is reported as `ok` (the same answer every time, in range), `VARIES` (the answers differ) or `FAIL` (an answer out of range, or an error), with Claude's reasoning for each different answer. The command exits with 1 if a case or a check fails.
 
-- **Same request as production.** The eval uses `config/config.json` (so the same prompt, model and effort as the agent) and the MCP server's tool definitions. The tools answer from the case, though, so nothing reads Homebridge or today's weather, and a case gives the same input every time.
+- **Its own config.** The expected ranges assume a baseline of 20.5 °C, so the eval uses [packages/agent/eval/config.json](packages/agent/eval/config.json) rather than yours. To try your own settings (heating system, model, effort), set the environment variable `SMART_THERMOSTAT_CONFIG` to the full path of your `config/config.json`; with another baseline, some cases can then fail although nothing is wrong.
+- **Same request as production.** The prompt is built by the agent's own code, and the tool definitions are the MCP server's. The tools answer from the case, though, so nothing reads Homebridge or today's weather, and a case gives the same input every time.
 - **Reports** go to `data/eval/`, one JSON file per run. Each run is compared with the previous report: the output lists the cases whose answers changed, and whether the prompt, model or effort changed in between.
-- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so all the cases × 5 runs (18 cases so far) is about as many calls as the agent makes in a few days.
-- **Real cases.** Each tick that asks Claude records in `data/decisions.log` what it sent (`situation`), and `npm run eval:capture` turns it into a case without the location. Ticks logged before that, and ticks that reused a decision, have none. Add `expect` once you know what the answer should have been, for example after someone changed the setpoint by hand. To get the Pi's log: `ssh pi@homebridge.local "docker exec thermostat-agent cat /app/data/decisions.log" > data/pi-decisions.log`.
+- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so all the cases × 5 runs (20 cases so far) is about as many calls as the agent makes in a few days.
+- **Real cases.** Each tick that asks Claude records in `data/decisions.log` what it sent (`situation`), and `npm run eval:capture` turns it into a case without the location. The case still says when somebody was home and has the exact weather, which could give away where: before publishing one, change its dates and round its numbers. Ticks logged before that, and ticks that reused a decision, have none. Add `expect` once you know what the answer should have been, for example after someone changed the setpoint by hand. To get the Pi's log: `ssh pi@homebridge.local "docker exec thermostat-agent cat /app/data/decisions.log" > data/pi-decisions.log`.
 
 ## Cost
 
@@ -217,9 +238,17 @@ Claude is only asked when the weather has changed noticeably or the last answer 
 ## Development
 
 - `npm test`: unit tests, plus the graph with a fake thermostat and a fake model, plus the exact request sent to Claude. `readme-diagram.test.ts` fails when the diagram in "How a tick works" no longer matches the graph: after changing nodes or edges in [graph.ts](packages/agent/src/graph.ts), regenerate it with `drawMermaid()` and re-add the edge labels.
-- `npm run typecheck` (the eval's code too), `npm run build`.
+- `npm run typecheck` (the eval's code too), `npm run build`. GitHub Actions runs these and the tests on every pull request.
 - `npm run eval`: the decisions against the real model (see "Evaluating the decisions"). Not part of `npm test`: it costs API calls.
 
 Notes:
 - Claude Opus 5.5 rejects forced tool use. LangChain's default structured output for it forces a tool call, so [decider.ts](packages/agent/src/decider.ts) uses `providerStrategy` (Claude's native structured outputs) instead. `decider.test.ts` checks the request.
 - The decider also turns on the API's server-side refusal fallback (`fallbacks: "default"`) for the models that support it.
+
+## Credits and license
+
+- Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Its free API is for [non-commercial use](https://open-meteo.com/en/terms), which includes home automation at home.
+- Geocoding by [Nominatim](https://nominatim.org/), with data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
+- This is an independent project, not affiliated with Google Nest, Homebridge or Anthropic.
+
+The code is under the [MIT license](LICENSE).

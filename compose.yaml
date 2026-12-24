@@ -5,8 +5,9 @@ services:
     build: .
     image: thermostat-agent:latest
     container_name: thermostat-agent
-    # Live: the agent sets the thermostat. For a dry run, change this to --dry-run.
-    command: ["node", "packages/agent/dist/index.js", "--live"]
+    # "dryRun" in config/config.json decides whether the agent sets the thermostat (false) or only
+    # logs what it would do (true, the default).
+    command: ["node", "packages/agent/dist/index.js"]
     env_file: .env
     volumes:
       - ./config/config.json:/app/config/config.json:ro

@@ -1,6 +1,7 @@
 {
   "name": "@smart-thermostat/mcp-server",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "bin": { "smart-thermostat-mcp": "dist/index.js" },
   "scripts": {

@@ -21,6 +21,8 @@ import type { ToolPort } from "../src/tools.js";
 export const evalDir = fileURLToPath(new URL(".", import.meta.url));
 export const casesDir = join(evalDir, "cases");
 export const checksFile = join(evalDir, "checks.json");
+/** The settings the cases' expected ranges were written for (baseline, heating system, model). */
+export const evalConfigFile = join(evalDir, "config.json");
 
 /**
  * A case file, eval/cases/<name>.json. The situation is what the model is sent, without the home's

@@ -7,9 +7,9 @@
  *   npm run eval 10               every case, 10 times
  *   npm run eval borderline 3     the cases whose name contains "borderline", 3 times
  *
- * It uses config/config.json (model, effort, baseline: the same prompt as the agent) and the MCP
- * server's tool definitions, but the tools answer from the case, so nothing reads Homebridge or
- * the live weather. The report is saved to data/eval/, and compared with the previous one there.
+ * It uses eval/config.json (the baseline, heating system, model and effort that the cases were
+ * written for) unless SMART_THERMOSTAT_CONFIG names another file, and the MCP server's tool
+ * definitions, but the tools answer from the case, so nothing reads Homebridge or the live weather. The report is saved to data/eval/, and compared with the previous one there.
  *
  * Exits with 1 when a case fails (an error, or an answer out of range) or a check fails.
  */
@@ -18,13 +18,14 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../src/config.js";
 import { claudeDecider } from "../src/decider.js";
-import { configFile, dataDir, loadEnv } from "../src/paths.js";
+import { dataDir, loadEnv } from "../src/paths.js";
 import { systemPrompt } from "../src/prompt.js";
 import { connectMcp, resolveLocation } from "../src/tools.js";
 import {
   caseTools,
   changesSince,
   describeExpect,
+  evalConfigFile,
   loadCases,
   loadChecks,
   runCheck,
@@ -71,14 +72,14 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const runs = Number(args.find((a) => /^\d+$/.test(a)) ?? 5);
   const filters = args.filter((a) => !/^\d+$/.test(a));
-  const config = loadConfig(configFile);
+  const config = loadConfig(process.env.SMART_THERMOSTAT_CONFIG ?? evalConfigFile);
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("Set ANTHROPIC_API_KEY in .env (see .env.example).");
 
   const cases = loadCases().filter((c) => !filters.length || filters.some((f) => c.name.includes(f)));
   if (!cases.length) throw new Error(`No case matches ${filters.join(", ")}.`);
   const checks = loadChecks();
 
-  // The MCP server only supplies the tool definitions and the home's location (cached by it).
+  // The MCP server only supplies the tool definitions; the location comes from the config.
   const mcp = await connectMcp();
   const location = await resolveLocation(config, mcp.port);
   const definitions = mcp.port.readTools();

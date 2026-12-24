@@ -10,6 +10,7 @@ import {
   changesSince,
   describeExpect,
   distribution,
+  evalConfigFile,
   loadCases,
   loadChecks,
   median,
@@ -20,6 +21,7 @@ import {
   type Report,
   type Run,
 } from "../eval/lib.js";
+import { loadConfig } from "../src/config.js";
 
 const answer = (offsetCelsius: number): Run => ({ decision: { offsetCelsius, reasoning: "r", factors: [] }, toolCalls: [] });
 const result = (name: string, xs: (number | "error")[], expect?: CaseResult["expect"]): CaseResult => ({
@@ -37,6 +39,9 @@ describe("the eval cases in the repository", () => {
       expect(names).toContain(c.a);
       expect(names).toContain(c.b);
     }
+  });
+  it("have a valid config of their own", () => {
+    expect(loadConfig(evalConfigFile)).toMatchObject({ baselineCelsius: 20.5, dryRun: true });
   });
   it("hold no location or device id", () => {
     // The raw files: parsing would drop unknown keys and hide them.
