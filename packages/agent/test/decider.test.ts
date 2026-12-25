@@ -2,7 +2,7 @@ import { tool } from "@langchain/core/tools";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ConfigSchema } from "../src/config.js";
-import { claudeDecider, type Situation } from "../src/decider.js";
+import { claudeDecider, type Situation, type Usage } from "../src/decider.js";
 import { systemPrompt } from "../src/prompt.js";
 import type { ToolPort } from "../src/tools.js";
 
@@ -19,8 +19,10 @@ const situation: Situation = {
 
 const answer = { offsetCelsius: 1, reasoning: "Strong gusts and rain.", factors: [{ factor: "wind", effectCelsius: 1 }] };
 
+let messages = 0;
+/** A canned API response. Each has its own id, as real ones do: LangChain merges messages with the same id. */
 function message(content: unknown[], stop_reason: string) {
-  return { id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content, stop_reason, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } };
+  return { id: `msg_${++messages}`, type: "message", role: "assistant", model: "claude-opus-5-5", content, stop_reason, stop_sequence: null, usage: { input_tokens: 10, cache_read_input_tokens: 30, cache_creation_input_tokens: 5, output_tokens: 10 } };
 }
 
 /** A fake Anthropic client: records each request, replays canned responses. */
@@ -65,6 +67,8 @@ describe("claudeDecider", () => {
     expect(req.fallbacks).toBe("default");
     // Only read tools reach the model.
     expect(req.tools.map((t: { name: string }) => t.name)).toEqual(["get_weather_forecast"]);
+    // One system block, the prompt unchanged, cached for an hour (and the tools before it).
+    expect(req.system).toEqual([{ type: "text", text: systemPrompt(config), cache_control: { type: "ephemeral", ttl: "1h" } }]);
     expect(JSON.stringify(req.system)).toContain("20.5 °C");
     expect(JSON.stringify(req.messages)).toContain("Wed 12:00");
   });
@@ -75,10 +79,13 @@ describe("claudeDecider", () => {
       message([{ type: "tool_use", id: "toolu_1", name: "get_weather_forecast", input: { latitude: 45.52, longitude: -122.68, hours: 6 } }], "tool_use"),
       message([{ type: "text", text: JSON.stringify(answer) }], "end_turn"),
     ]);
-    const decide = claudeDecider(config, fakeTools(calls), { createClient: fake.createClient });
+    const usage: Usage[] = [];
+    const decide = claudeDecider(config, fakeTools(calls), { createClient: fake.createClient, onUsage: (u) => usage.push(u) });
     expect(await decide(situation)).toEqual(answer);
     expect(calls).toEqual(["forecast:6"]);
     expect(fake.requests).toHaveLength(2);
+    // Both API calls count, and the input includes the cached tokens.
+    expect(usage).toEqual([{ calls: 2, inputTokens: 90, cacheReadTokens: 60, cacheWriteTokens: 10, outputTokens: 20 }]);
     expect(JSON.stringify(fake.requests[1]!.messages)).toContain("tool_result");
   });
 

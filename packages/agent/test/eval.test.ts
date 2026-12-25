@@ -9,6 +9,7 @@ import {
   caseTools,
   changesSince,
   describeExpect,
+  describeUsage,
   distribution,
   evalConfigFile,
   loadCases,
@@ -111,6 +112,19 @@ describe("cases from the decision log", () => {
     const s = toSituation(c, { latitude: 1, longitude: 2, timezone: "UTC", displayName: "Home" });
     expect(s).toMatchObject({ location: "Home", latitude: 1, longitude: 2, localTime: "Sun 22:05" });
     expect(s).not.toHaveProperty("previousDecision");
+  });
+});
+
+describe("describeUsage", () => {
+  const usage = { calls: 1200, inputTokens: 4_000_000, cacheReadTokens: 2_500_000, cacheWriteTokens: 500_000, outputTokens: 100_000 };
+  it("estimates the cost from the model's prices", () => {
+    // 1M uncached at $4, 0.5M written at $8, 2.5M read at $0.20, 0.1M output at $20.
+    expect(describeUsage(usage, "claude-opus-5-5")).toBe(
+      "1,200 API calls, 4,000,000 input tokens (2,500,000 read from the cache, 500,000 written to it) + 100,000 output tokens, about $10.50",
+    );
+  });
+  it("says so when it has no price for the model", () => {
+    expect(describeUsage(usage, "claude-new")).toContain("cost unknown (no price for claude-new");
   });
 });
 

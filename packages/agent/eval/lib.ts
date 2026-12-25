@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tool, type StructuredToolInterface } from "@langchain/core/tools";
 import { z } from "zod";
-import type { Decision, Situation } from "../src/decider.js";
+import type { Decision, Situation, Usage } from "../src/decider.js";
 import type { Location } from "../src/graph.js";
 import type { ToolPort } from "../src/tools.js";
 
@@ -227,6 +227,52 @@ export interface Report {
   promptSha: string;
   runsPerCase: number;
   cases: CaseResult[];
+  /** What the run used; absent from older reports. */
+  usage?: Usage;
+}
+
+/**
+ * US dollars per million tokens (list prices, 2026-12-10). Haiku's are for prompts up to 100K
+ * tokens; the agent's are far shorter.
+ */
+const PRICES: Record<string, { input: number; cacheRead: number; output: number }> = {
+  "claude-opus-5-6": { input: 4, cacheRead: 0.2, output: 20 },
+  "claude-opus-5-5": { input: 4, cacheRead: 0.2, output: 20 },
+  "claude-sonnet-5-6": { input: 2, cacheRead: 0.1, output: 10 },
+  "claude-sonnet-5-5": { input: 2, cacheRead: 0.1, output: 10 },
+  "claude-haiku-5-5": { input: 0.1, cacheRead: 0.01, output: 0.5 },
+};
+/** Writing to the 1-hour cache, which decider.ts uses, costs twice the input price. */
+const CACHE_WRITE_FACTOR = 2;
+
+export const NO_USAGE: Usage = { calls: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 };
+
+export function addUsage(a: Usage, b: Usage): Usage {
+  return {
+    calls: a.calls + b.calls,
+    inputTokens: a.inputTokens + b.inputTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
+    cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+  };
+}
+
+/** The usage in words, with the estimated cost if the model's price is known. */
+export function describeUsage(u: Usage, model: string): string {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const price = PRICES[model];
+  const uncached = u.inputTokens - u.cacheReadTokens - u.cacheWriteTokens;
+  const cost =
+    price &&
+    ((uncached + u.cacheWriteTokens * CACHE_WRITE_FACTOR) * price.input +
+      u.cacheReadTokens * price.cacheRead +
+      u.outputTokens * price.output) /
+      1e6;
+  return (
+    `${n(u.calls)} API calls, ${n(u.inputTokens)} input tokens (${n(u.cacheReadTokens)} read from the cache, ` +
+    `${n(u.cacheWriteTokens)} written to it) + ${n(u.outputTokens)} output tokens, ` +
+    (cost === undefined ? `cost unknown (no price for ${model} in eval/lib.ts)` : `about $${cost.toFixed(2)}`)
+  );
 }
 
 /** The cases whose answers or status changed since an earlier report, as lines of text. */

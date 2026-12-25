@@ -6,7 +6,7 @@
  * (graph.test.ts) and check the real one's requests without calling the API (decider.test.ts).
  */
 import { ChatAnthropic } from "@langchain/anthropic";
-import { createAgent, providerStrategy } from "langchain";
+import { AIMessage, createAgent, providerStrategy, SystemMessage, type BaseMessage } from "langchain";
 import { z } from "zod";
 import type { Config } from "./config.js";
 import type { HeatingResponse } from "./heating.js";
@@ -63,6 +63,17 @@ export interface Situation {
   };
 }
 
+/** The API calls behind one decision (more than one if the model called a tool) and their tokens. */
+export interface Usage {
+  calls: number;
+  /** All input tokens, including those read from and written to the prompt cache. */
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** Includes the thinking, which is billed as output. */
+  outputTokens: number;
+}
+
 /** Returns the model's decision for a situation. */
 export type Decider = (situation: Situation) => Promise<Decision>;
 
@@ -72,11 +83,12 @@ export type Decider = (situation: Situation) => Promise<Decision>;
  * (providerStrategy): the default tool strategy forces tool_choice, which Claude Opus 5.5 rejects.
  *
  * @param opts.createClient replaces the Anthropic API client; tests use it to capture requests.
+ * @param opts.onUsage is told what each decision used; the eval adds it up.
  */
 export function claudeDecider(
   cfg: Config,
   tools: ToolPort,
-  opts: { createClient?: ChatAnthropicFields["createClient"] } = {},
+  opts: { createClient?: ChatAnthropicFields["createClient"]; onUsage?: (usage: Usage) => void } = {},
 ): Decider {
   const model = new ChatAnthropic({
     model: cfg.model,
@@ -97,7 +109,13 @@ export function claudeDecider(
   const agentFor = (prompt: string) => {
     let agent = agents.get(prompt);
     if (!agent) {
-      agent = createAgent({ model, tools: tools.readTools(), systemPrompt: prompt, responseFormat: providerStrategy(DecisionSchema) });
+      // Caches the tool definitions and the system prompt, which are the same on every call. For an
+      // hour, because the live agent's calls are mostly 20 to 40 minutes apart: the default 5
+      // minutes would pay for writing the cache each time and hardly ever read it.
+      const cached = new SystemMessage({
+        content: [{ type: "text", text: prompt, cache_control: { type: "ephemeral", ttl: "1h" } }],
+      });
+      agent = createAgent({ model, tools: tools.readTools(), systemPrompt: cached, responseFormat: providerStrategy(DecisionSchema) });
       agents.set(prompt, agent);
     }
     return agent;
@@ -116,6 +134,18 @@ export function claudeDecider(
         },
       ],
     });
+    if (opts.onUsage) {
+      const answers = (result.messages as BaseMessage[]).filter((m) => AIMessage.isInstance(m));
+      const sum = (tokens: (u: NonNullable<AIMessage["usage_metadata"]>) => number | undefined) =>
+        answers.reduce((n, m) => n + ((m.usage_metadata && tokens(m.usage_metadata)) ?? 0), 0);
+      opts.onUsage({
+        calls: answers.length,
+        inputTokens: sum((u) => u.input_tokens),
+        cacheReadTokens: sum((u) => u.input_token_details?.cache_read),
+        cacheWriteTokens: sum((u) => u.input_token_details?.cache_creation),
+        outputTokens: sum((u) => u.output_tokens),
+      });
+    }
     // Parse again rather than trust the type: a malformed answer fails the tick loudly,
     // and the setpoint stays as it is.
     return DecisionSchema.parse(result.structuredResponse);
