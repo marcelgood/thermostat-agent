@@ -235,12 +235,14 @@ Each case is reported as `ok` (the same answer every time, in range), `VARIES` (
 - **Its own config.** The expected ranges assume a baseline of 20.5 °C, so the eval uses [packages/agent/eval/config.json](packages/agent/eval/config.json) rather than yours. To try your own settings (heating system, model, effort), set the environment variable `SMART_THERMOSTAT_CONFIG` to the full path of your `config/config.json`; with another baseline, some cases can then fail although nothing is wrong.
 - **Same request as production.** The prompt is built by the agent's own code, and the tool definitions are the MCP server's. The tools answer from the case, though, so nothing reads Homebridge or today's weather, and a case gives the same input every time.
 - **Reports** go to `data/eval/`, one JSON file per run. Each run is compared with the previous report: the output lists the cases whose answers changed, and whether the prompt, model or effort changed in between.
-- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so all the cases × 5 runs (26 cases so far) is about as many calls as the agent makes in a few days.
+- **Cost.** Each run of a case is one Claude call (more if Claude calls a tool), so all the cases × 5 runs (26 cases so far) is about as many calls as the agent makes in a few days. Each run ends with the calls and tokens it used and about what they cost, and its report has them too (`usage`; the prices are in [lib.ts](packages/agent/eval/lib.ts)). While changing the prompt, run only the cases it affects, and all of them once at the end.
 - **Real cases.** Each tick that asks Claude records in `data/decisions.log` what it sent (`situation`), and `npm run eval:capture` turns it into a case without the location. The case still says when somebody was home and has the exact weather, which could give away where: before publishing one, change its dates and round its numbers. Ticks logged before that, and ticks that reused a decision, have none. Add `expect` once you know what the answer should have been, for example after someone changed the setpoint by hand. To get the Pi's log: `ssh pi@homebridge.local "docker exec thermostat-agent cat /app/data/decisions.log" > data/pi-decisions.log`.
 
 ## Cost
 
 Claude is only asked when the weather has changed noticeably or the last answer is over 2 h old, so usually a few times an hour at most, and only within the schedule. On Opus 5.5 at `low` effort that should be well under a dollar a day. Setting `"model": "claude-haiku-5-5"` costs less.
+
+The system prompt and the tool definitions are the same on every call, so [decider.ts](packages/agent/src/decider.ts) has the API cache them for an hour. Reading them from the cache costs a small fraction of the input price, writing them twice the price, and each read renews the hour. That suits calls 20 to 40 minutes apart. The default 5-minute cache would cost more than none, because it would nearly always have expired.
 
 ## Layout
 

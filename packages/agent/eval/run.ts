@@ -7,6 +7,9 @@
  *   npm run eval 10               every case, 10 times
  *   npm run eval borderline 3     the cases whose name contains "borderline", 3 times
  *
+ * While changing the prompt, run only the cases it affects, and all of them once at the end. The
+ * last lines say how many tokens the run used and about what it cost.
+ *
  * It uses eval/config.json (the baseline, heating system, model and effort that the cases were
  * written for) unless SMART_THERMOSTAT_CONFIG names another file, and the MCP server's tool
  * definitions, but the tools answer from the case, so nothing reads Homebridge or the live weather. The report is saved to data/eval/, and compared with the previous one there.
@@ -17,14 +20,17 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../src/config.js";
-import { claudeDecider } from "../src/decider.js";
+import { claudeDecider, type Usage } from "../src/decider.js";
 import { dataDir, loadEnv } from "../src/paths.js";
 import { systemPrompt } from "../src/prompt.js";
 import { connectMcp, resolveLocation } from "../src/tools.js";
 import {
+  NO_USAGE,
+  addUsage,
   caseTools,
   changesSince,
   describeExpect,
+  describeUsage,
   evalConfigFile,
   loadCases,
   loadChecks,
@@ -86,11 +92,13 @@ async function main(): Promise<void> {
   await mcp.close();
 
   console.error(`${cases.length} cases × ${runs} runs on ${config.model} (effort ${config.effort})`);
+  let usage = NO_USAGE;
+  const onUsage = (u: Usage) => void (usage = addUsage(usage, u));
   const jobs = cases.flatMap((c) =>
     Array.from({ length: runs }, () => async (): Promise<Run> => {
       const toolCalls: string[] = [];
       try {
-        const decision = await claudeDecider(config, caseTools(definitions, c.situation, toolCalls))(toSituation(c, location));
+        const decision = await claudeDecider(config, caseTools(definitions, c.situation, toolCalls), { onUsage })(toSituation(c, location));
         process.stderr.write(".");
         return { decision, toolCalls };
       } catch (e) {
@@ -99,7 +107,8 @@ async function main(): Promise<void> {
       }
     }),
   );
-  const answers = await pool(jobs, CONCURRENCY);
+  // The first call alone, so that it writes the prompt cache and the parallel ones read it.
+  const answers = [await jobs[0]!(), ...(await pool(jobs.slice(1), CONCURRENCY))];
   console.error("\n");
 
   const results: CaseResult[] = cases.map((c, i) => ({
@@ -149,6 +158,7 @@ async function main(): Promise<void> {
     promptSha: createHash("sha256").update(systemPrompt(config)).digest("hex").slice(0, 12),
     runsPerCase: runs,
     cases: results,
+    usage,
   };
   const prev = previousReport();
   if (prev) {
@@ -160,7 +170,9 @@ async function main(): Promise<void> {
   mkdirSync(reportsDir, { recursive: true });
   const file = join(reportsDir, `${report.at.replace(/[:.]/g, "-")}.json`);
   writeFileSync(file, JSON.stringify(report, null, 2) + "\n", "utf8");
-  console.log(`\nReport: ${file}`);
+  const errors = results.reduce((n, r) => n + summarize(r).errors, 0);
+  console.log(`\nUsage: ${describeUsage(usage, config.model)}${errors ? ` (failed runs, ${errors} here, may be missing)` : ""}`);
+  console.log(`Report: ${file}`);
   process.exitCode = failed ? 1 : 0;
 }
 
