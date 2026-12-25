@@ -8,6 +8,7 @@ const state = (tick: Partial<GraphState["tick"]>): GraphState => ({
   lastAgentSetpoint: 21,
   lastChangeAt: null,
   holdUntil: null,
+  lastOccupancy: null,
   lastDecision: null,
   tick: { now: "2026-12-21T06:09:01.659Z", localTime: "Sun 22:09", status, ...tick },
 });
@@ -26,6 +27,9 @@ describe("tickRecord", () => {
     const zero = { ...decision, offsetCelsius: 0 };
     expect(tickRecord(state({ decision: zero, applied: { celsius: 20.5, dryRun: false } })).summary).toBe("set 21 → 20.5 °C, back to the baseline (offset +0 °C)");
     expect(tickRecord(state({ decision: zero, applied: { celsius: 20.5, dryRun: true } })).summary).toBe("would set 21 → 20.5 °C, back to the baseline (dry run) (offset +0 °C)");
+    const left = { paused: "nobody is home", lowerTo: 20.5 };
+    expect(tickRecord(state({ ...left, applied: { celsius: 20.5, dryRun: false } }))).toMatchObject({ outcome: "lowered", summary: "lowered 21 → 20.5 °C, the baseline: nobody is home" });
+    expect(tickRecord(state({ ...left, applied: { celsius: 20.5, dryRun: true } }))).toMatchObject({ outcome: "would-lower", summary: "would lower 21 → 20.5 °C, the baseline: nobody is home (dry run)" });
     const eco = { paused: "somebody is home: turning Eco off", exitEco: true };
     expect(tickRecord(state({ ...eco, ecoTurnedOff: { dryRun: false } }))).toMatchObject({ outcome: "eco-off", summary: "turned Eco off: somebody is home" });
     expect(tickRecord(state({ ...eco, ecoTurnedOff: { dryRun: true } })).outcome).toBe("would-turn-eco-off");

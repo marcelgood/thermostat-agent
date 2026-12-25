@@ -32,6 +32,10 @@ export function summary(s: GraphState, outcome: string): string {
       return "turned Eco off: somebody is home";
     case "would-turn-eco-off":
       return "would turn Eco off: somebody is home (dry run)";
+    case "lowered":
+      return `lowered ${from} → ${show(t.applied!.celsius)}, the baseline: nobody is home`;
+    case "would-lower":
+      return `would lower ${from} → ${show(t.applied!.celsius)}, the baseline: nobody is home (dry run)`;
     case "set":
       return `set ${from} → ${show(t.applied!.celsius)}${back}${offset}`;
     case "would-set":
@@ -42,7 +46,8 @@ export function summary(s: GraphState, outcome: string): string {
 }
 
 /**
- * eco-off / would-turn-eco-off: exitEco ran (live / dry run); paused: the gate stopped the tick;
+ * eco-off / would-turn-eco-off: exitEco ran (live / dry run); lowered / would-lower:
+ * lowerSetpoint ran (live / dry run); paused: the gate stopped the tick;
  * set / would-set: apply ran (live / dry run); kept: the guard decided not to change anything.
  */
 export function outcomeOf(s: GraphState): string {
@@ -51,6 +56,10 @@ export function outcomeOf(s: GraphState): string {
     ? t.ecoTurnedOff.dryRun
       ? "would-turn-eco-off"
       : "eco-off"
+    : t.lowerTo !== undefined && t.applied
+    ? t.applied.dryRun
+      ? "would-lower"
+      : "lowered"
     : t.paused
     ? "paused"
     : t.applied

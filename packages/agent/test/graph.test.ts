@@ -209,9 +209,9 @@ describe("tick graph", () => {
     expect(holding.tick.paused).toBe("manual change, holding until Wed 15:20");
     expect(f.home.sets).toEqual([21.5]);
 
-    f.home.thermostat.occupancy = "UNOCCUPIED"; // paused for another reason meanwhile
+    f.home.thermostat.mode = "OFF"; // paused for another reason meanwhile
     expect(describeTick(await runTick(g, at("14:20")))).toContain("\n  Holding a manual change until Wed 15:20");
-    f.home.thermostat.occupancy = "OCCUPIED";
+    f.home.thermostat.mode = "HEAT";
 
     const resumed = await runTick(g, at("15:21"));
     expect(resumed.tick.paused).toBeUndefined();
@@ -259,6 +259,100 @@ describe("tick graph", () => {
     const morning = await runTick(g, at("08:00"));
     expect(morning.tick.manualOverride).toBeUndefined();
     expect(f.home.sets).toEqual([20.5]);
+  });
+
+  describe("everybody leaving", () => {
+    /** A tick at 12:00 that raised the setpoint to 21.5 °C; then everybody leaves. */
+    const raisedThenLeft = async (g: ReturnType<typeof graph>) => {
+      f.home.weather = stormy;
+      await runTick(g, at("12:00"));
+      f.home.thermostat.occupancy = "UNOCCUPIED";
+    };
+
+    it("lowers a raised setpoint to the baseline once, and raises it again when somebody is back", async () => {
+      const g = graph();
+      await raisedThenLeft(g);
+      const left = await runTick(g, at("12:20")); // the rate limit (40 min) doesn't hold it back
+      expect(left.tick).toMatchObject({ paused: "nobody is home", applied: { celsius: 20.5, dryRun: false } });
+      expect(f.home.sets).toEqual([21.5, 20.5]);
+      expect(d.seen).toHaveLength(1); // the model isn't asked
+
+      // Only on the first tick: a setpoint raised while nobody is home is left alone.
+      f.home.thermostat.heatSetpointCelsius = 22;
+      expect((await runTick(g, at("12:40"))).tick.applied).toBeUndefined();
+      f.home.thermostat.heatSetpointCelsius = 20.5;
+      await runTick(g, at("13:00"));
+
+      f.home.thermostat.occupancy = "OCCUPIED";
+      const back = await runTick(g, at("13:20"));
+      expect(back.tick.manualOverride).toBeUndefined();
+      expect(f.home.sets).toEqual([21.5, 20.5, 21.5]);
+    });
+
+    it("can raise it at the very next tick", async () => {
+      const g = graph();
+      await raisedThenLeft(g);
+      await runTick(g, at("12:20"));
+      f.home.thermostat.occupancy = "OCCUPIED";
+      await runTick(g, at("12:40"));
+      expect(f.home.sets).toEqual([21.5, 20.5, 21.5]);
+    });
+
+    it("leaves a setpoint below the baseline alone", async () => {
+      const g = graph();
+      await runTick(g, at("12:00"));
+      f.home.thermostat = { ...f.home.thermostat, occupancy: "UNOCCUPIED", heatSetpointCelsius: 19 };
+      expect((await runTick(g, at("12:20"))).tick.applied).toBeUndefined();
+      expect(f.home.sets).toEqual([]);
+    });
+
+    it("does nothing when the Nest is already in Eco", async () => {
+      const g = graph();
+      await raisedThenLeft(g);
+      f.home.thermostat.eco = "MANUAL_ECO";
+      await runTick(g, at("12:20"));
+      expect(f.home.sets).toEqual([21.5]);
+    });
+
+    it("lowers a manual change too, and ends its hold", async () => {
+      const g = graph();
+      f.home.weather = stormy;
+      await runTick(g, at("12:00"));
+      f.home.thermostat.heatSetpointCelsius = 22.5;
+      expect((await runTick(g, at("12:20"))).holdUntil).not.toBeNull();
+      f.home.thermostat.occupancy = "UNOCCUPIED";
+      const left = await runTick(g, at("12:40"));
+      expect(left.holdUntil).toBeNull();
+      expect(describeTick(left)).not.toContain("Holding a manual change");
+      f.home.thermostat.occupancy = "OCCUPIED";
+      await runTick(g, at("13:00"));
+      expect(f.home.sets).toEqual([21.5, 20.5, 21.5]);
+    });
+
+    it("tries again at the next tick when the write fails", async () => {
+      let fail = false;
+      const call: ToolPort["call"] = async (name, args) => {
+        if (fail && name === "set_heat_setpoint") throw new Error("Homebridge unreachable");
+        return f.tools.call(name, args);
+      };
+      const g = buildGraph({ config: baseConfig, location, tools: { ...f.tools, call }, decide: d.decide, checkpointer: new MemorySaver() });
+      await raisedThenLeft(g);
+      fail = true;
+      await expect(runTick(g, at("12:20"))).rejects.toThrow("Homebridge unreachable");
+      fail = false;
+      await runTick(g, at("12:40"));
+      expect(f.home.sets).toEqual([21.5, 20.5]);
+    });
+
+    it("only logs that it would lower it in a dry run", async () => {
+      const g = graph({ ...baseConfig, dryRun: true });
+      f.home.thermostat.heatSetpointCelsius = 21.5;
+      await raisedThenLeft(g);
+      const left = await runTick(g, at("12:20"));
+      expect(left.tick.applied).toEqual({ celsius: 20.5, dryRun: true });
+      expect(f.home.sets).toEqual([]);
+      expect((await runTick(g, at("12:40"))).tick.applied).toBeUndefined();
+    });
   });
 
   describe("occupancy and Eco", () => {
