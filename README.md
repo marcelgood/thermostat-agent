@@ -7,6 +7,16 @@ An AI agent that adjusts a Nest thermostat's heat setpoint to the weather. The h
 - **Presence:** the agent pauses while nobody is home, going by a "Home Occupied" switch in Homebridge, which knows sooner and better than the Nest. When somebody is home and the Nest is in Eco anyway (it goes into Eco when nobody walks past it for a while), the agent turns Eco off. When everybody leaves, it lowers a raised setpoint to the baseline, without waiting for the Nest to go into Eco.
 - **Safety:** the model only proposes an offset. Code clamps, rounds and rate-limits it, and only that code writes the setpoint.
 
+## Why I built this
+
+20.5 °C doesn't always feel like 20.5 °C. On a windy, wet or gray day, or a cold evening, the house feels chilly even though the thermostat says it's warm enough. A thermostat measures the temperature of the air, but not the heat you lose to cold windows or the drafts around them. So I kept reaching for my phone to turn it up a little in Apple Home or Google Home, and back down when the sun came out. This agent does that for me.
+
+The idea isn't new. The house I grew up in had no indoor thermostat at all. A sensor on the coldest outside wall set the temperature of the water going to the radiators, which sat under the windows, and a simple valve on each one let us adjust every room. In Europe this is known as weather compensation, in North America as outdoor reset. It worked well, with no cloud and no app.
+
+A typical central system with one thermostat has no equivalent, and I didn't find a setting for it on my Nest. The agent can't give each room its own temperature, and it doesn't change how the heating itself runs. It only moves the one thing it can reach, the setpoint, and by at most 1.5 °C either way by default. The aim is comfort, not a lower heating bill.
+
+How much the weather matters depends on the house: its windows, its insulation, how exposed it is to the wind. The agent is tuned for mine, so expect to adjust it for yours. The baseline, the largest offset and the schedule are in the [configuration](#configuration-configconfigjson); how it weighs wind, rain and sun is in [prompt.ts](packages/agent/src/prompt.ts), in plain English.
+
 ## Before you start
 
 - **What you need:** a Nest thermostat in [Homebridge](https://homebridge.io) through homebridge-nest, Node 26 or Docker, and an Anthropic API key (see "Cost").
