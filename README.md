@@ -4,7 +4,7 @@ An AI agent that adjusts a Nest thermostat's heat setpoint to the weather. The h
 
 - **Workflow:** a LangGraph `StateGraph` runs every 20 minutes. The decision itself comes from a LangChain agent (`createAgent`) using Claude.
 - **Thermostat and weather:** an MCP server reaches the Nest through Homebridge (homebridge-nest), and the weather through Open-Meteo.
-- **Presence:** the agent pauses while nobody is home, going by a "Home Occupied" switch in Homebridge, which knows sooner and better than the Nest. When somebody is home and the Nest is in Eco anyway (it goes into Eco when nobody walks past it for a while), the agent turns Eco off.
+- **Presence:** the agent pauses while nobody is home, going by a "Home Occupied" switch in Homebridge, which knows sooner and better than the Nest. When somebody is home and the Nest is in Eco anyway (it goes into Eco when nobody walks past it for a while), the agent turns Eco off. When everybody leaves, it lowers a raised setpoint to the baseline, without waiting for the Nest to go into Eco.
 - **Safety:** the model only proposes an offset. Code clamps, rounds and rate-limits it, and only that code writes the setpoint.
 
 ## Before you start
@@ -43,14 +43,17 @@ graph TD;
 	guard(guard)
 	apply(apply)
 	exitEco(exitEco)
+	lowerSetpoint(lowerSetpoint)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> readThermostat;
 	apply --> __end__;
 	decide --> guard;
 	exitEco --> __end__;
+	lowerSetpoint --> __end__;
 	readThermostat --> gate;
 	reuse --> guard;
 	gate -. home, Eco on .-> exitEco;
+	gate -. just left, above baseline .-> lowerSetpoint;
 	gate -.-> readWeather;
 	gate -. paused .-> __end__;
 	readWeather -. nothing changed .-> reuse;
@@ -69,13 +72,14 @@ graph TD;
    - the time is outside the schedule (default 08:00–23:45, local time at the home);
    - a manual change is being held.
 3. **Eco.** The Nest goes into Eco when it hasn't sensed motion for a while, so it can do that while somebody is home but hasn't walked past it. It also notices people coming home later than the occupancy switch does. So whenever the occupancy switch says somebody is home and the Nest is in Eco, **exitEco** turns Eco off, within the schedule only (in a dry run it only logs that it would). The Nest goes back to a setpoint of its own, which the next tick adopts as its reference, as on a first run. The same goes when the Nest leaves Eco by itself. (So a change made by hand between Eco ending and the next tick isn't noticed.) Without an occupancy switch, the agent can't tell, so it never turns Eco off and pauses while Eco is on, as before.
-4. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
-5. **readWeather** gets the current weather and a 6-hour forecast. If nothing that matters has changed since the last decision and that decision is under 2 h old, the agent reuses it instead of asking Claude again. "Nothing that matters" means the readings are still in the same coarse steps (wind, rain, cloud, sun, outdoor and indoor temperature, humidity). Each threshold the prompt names (wind at 15 and 25 km/h, gusts at 40, cold below 5 °C, overcast only counting below 14 °C, mild above 15 °C, strong sun above 300 W/m², a room 1 °C above both the setpoint and the baseline) is a step edge, so crossing one always asks Claude again. The thresholds are defined once, in `THRESHOLDS` in [policy.ts](packages/agent/src/policy.ts), and the prompt quotes them from there.
-6. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It also gets its previous answer, if that is under 6 h old, with the readings that answer was based on, and keeps that offset unless the conditions have really changed. Otherwise, a borderline evening (7 °C, calm) can get +0.5 one tick and +0 the next. The prompt tells it what kind of heating it is (`heatingSystem` in the config) and how slowly it warms the house (the hours per degree learned from the log: see "How fast the heating warms the house"), so a room still catching up to the setpoint is no reason to raise the offset, and a change in the weather that passes within an hour or two isn't worth following. It can call the read-only tools (for example for a longer forecast). It never gets the tools that set the temperature or turn Eco off.
-7. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to the thermostat's steps (0.5 °C, or 1 °F), ignores changes smaller than a step, and allows at most one change every 40 minutes. If something else (usually the Nest's own schedule) has undone the last change, it doesn't count.
-8. **apply** sets the new setpoint through Homebridge (or only logs it in a dry run).
+4. **Everybody leaves.** The Nest goes into Eco by itself some time after the house empties. Until then, there is no point in heating beyond the baseline. So on the first tick that finds nobody home after one that found somebody home, **lowerSetpoint** sets the setpoint to the baseline if it is above it (in a dry run it only logs that it would). It never raises it, and it does nothing if the thermostat is off, offline or in Eco, or outside the schedule. A setpoint someone chose by hand is lowered too, which ends its hold. The 40-minute limit between changes doesn't apply, so when somebody is back, the next tick can raise the setpoint again if the weather calls for it.
+5. **Manual changes win.** If the setpoint isn't what the agent last set, and isn't the baseline, someone changed it. The agent then leaves it alone for `manualOverrideHoldMinutes` (default 3 h). A return to the baseline counts as the Nest's own schedule, not a person. While the agent is paused, whatever the thermostat is set to becomes the reference, so the first adjustment of the morning isn't mistaken for a manual change.
+6. **readWeather** gets the current weather and a 6-hour forecast. If nothing that matters has changed since the last decision and that decision is under 2 h old, the agent reuses it instead of asking Claude again. "Nothing that matters" means the readings are still in the same coarse steps (wind, rain, cloud, sun, outdoor and indoor temperature, humidity). Each threshold the prompt names (wind at 15 and 25 km/h, gusts at 40, cold below 5 °C, overcast only counting below 14 °C, mild above 15 °C, strong sun above 300 W/m², a room 1 °C above both the setpoint and the baseline) is a step edge, so crossing one always asks Claude again. The thresholds are defined once, in `THRESHOLDS` in [policy.ts](packages/agent/src/policy.ts), and the prompt quotes them from there.
+7. **decide**: Claude gets the readings and returns `{ offsetCelsius, reasoning, factors }`. It also gets its previous answer, if that is under 6 h old, with the readings that answer was based on, and keeps that offset unless the conditions have really changed. Otherwise, a borderline evening (7 °C, calm) can get +0.5 one tick and +0 the next. The prompt tells it what kind of heating it is (`heatingSystem` in the config) and how slowly it warms the house (the hours per degree learned from the log: see "How fast the heating warms the house"), so a room still catching up to the setpoint is no reason to raise the offset, and a change in the weather that passes within an hour or two isn't worth following. It can call the read-only tools (for example for a longer forecast). It never gets the tools that set the temperature or turn Eco off.
+8. **guard** limits the offset to ±1.5 °C and the result to 18–22.5 °C, rounds to the thermostat's steps (0.5 °C, or 1 °F), ignores changes smaller than a step, and allows at most one change every 40 minutes. If something else (usually the Nest's own schedule) has undone the last change, it doesn't count.
+9. **apply** sets the new setpoint through Homebridge (or only logs it in a dry run).
 
-The state that carries over between ticks (the last setpoint, the hold, the last decision) is stored by a LangGraph SQLite checkpointer in `data/agent.sqlite`.
+The state that carries over between ticks (the last setpoint, the hold, whether somebody was home, the last decision) is stored by a LangGraph SQLite checkpointer in `data/agent.sqlite`.
 
 ## Setup
 
@@ -197,7 +201,7 @@ Sun 22:09  would set 21 → 21.5 °C (dry run) (offset +1 °C)
   Factors: wind +0.5, rain +0.5
 ```
 
-It also appends one JSON line per tick to `data/decisions.log`, for going through afterwards. Its `summary` field is the first line above. The rest of the line records what it saw, Claude's offset and reasoning, everything Claude was sent (`situation`, when it was asked), the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set`, `eco-off`, `would-turn-eco-off` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
+It also appends one JSON line per tick to `data/decisions.log`, for going through afterwards. Its `summary` field is the first line above. The rest of the line records what it saw, Claude's offset and reasoning, everything Claude was sent (`situation`, when it was asked), the guard's verdict, and what was applied (`outcome`: `paused`, `kept`, `would-set`, `set`, `lowered`, `would-lower`, `eco-off`, `would-turn-eco-off` or `error`). Use the log to tune the rules in [packages/agent/src/prompt.ts](packages/agent/src/prompt.ts).
 
 ## How fast the heating warms the house
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ScheduleSchema } from "../src/config.js";
-import { gate, guard, inputsKey, isManualOverride, THRESHOLDS } from "../src/policy.js";
+import { gate, guard, inputsKey, isManualOverride, leavingSetpoint, THRESHOLDS } from "../src/policy.js";
 import { toFahrenheit } from "../src/units.js";
 
 const cfg = {
@@ -147,6 +147,32 @@ describe("gate", () => {
       expect(unknown).toMatchObject({ paused: true, reason: expect.stringContaining("left on") });
       expect(unknown).not.toHaveProperty("exitEco");
     });
+  });
+});
+
+describe("leavingSetpoint", () => {
+  const left = { ...heating, occupancy: "UNOCCUPIED", heatSetpointCelsius: 21.5 };
+  it("is the baseline when everybody has just left and the setpoint is above it", () => {
+    expect(leavingSetpoint(left, "OCCUPIED", noon, cfg, LA)).toBe(20.5);
+  });
+  it.each([20.5, 20, 18])("never raises or rewrites a setpoint of %s", (heatSetpointCelsius) => {
+    expect(leavingSetpoint({ ...left, heatSetpointCelsius }, "OCCUPIED", noon, cfg, LA)).toBeNull();
+  });
+  it.each(["UNOCCUPIED", "UNKNOWN", null])("does nothing when the last tick's occupancy was %s", (last) => {
+    expect(leavingSetpoint(left, last, noon, cfg, LA)).toBeNull();
+  });
+  it.each([{ occupancy: "OCCUPIED" }, { occupancy: "UNKNOWN" }, { connectivity: "OFFLINE" }, { mode: "OFF" }, { mode: "COOL" }, { eco: "MANUAL_ECO" }, { heatSetpointCelsius: null }])(
+    "does nothing with %o",
+    (change) => {
+      expect(leavingSetpoint({ ...left, ...change }, "OCCUPIED", noon, cfg, LA)).toBeNull();
+    },
+  );
+  it("does nothing outside the schedule", () => {
+    expect(leavingSetpoint(left, "OCCUPIED", new Date("2027-01-14T08:00:00Z"), cfg, LA)).toBeNull();
+  });
+  it("uses whole degrees for a thermostat in °F", () => {
+    expect(leavingSetpoint({ ...left, heatSetpointCelsius: 21.1 }, "OCCUPIED", noon, cfg, LA, "FAHRENHEIT")).toBe(20.6); // 70 → 69 °F
+    expect(leavingSetpoint({ ...left, heatSetpointCelsius: 20.56 }, "OCCUPIED", noon, cfg, LA, "FAHRENHEIT")).toBeNull();
   });
 });
 

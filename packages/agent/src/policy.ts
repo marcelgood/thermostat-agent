@@ -2,6 +2,7 @@
  * The agent's rules, as plain functions with no I/O, so they are easy to test (policy.test.ts):
  *
  * - gate():             whether a tick may change anything at all;
+ * - leavingSetpoint():  what to lower the setpoint to when everybody has just left;
  * - isManualOverride(): whether someone changed the setpoint by hand;
  * - guard():            how the model's proposed offset becomes a safe setpoint;
  * - inputsKey():        when the readings have changed enough to ask the model again.
@@ -82,6 +83,31 @@ export function gate(
   if (!inSchedule) return { paused: true, reason: "outside the schedule" };
   if (holdUntil && now < new Date(holdUntil)) return { paused: true, reason: `manual change, holding until ${localTime(new Date(holdUntil), timeZone).label}` };
   return { paused: false };
+}
+
+/**
+ * The setpoint to leave behind when everybody has just left: the baseline, if the setpoint is
+ * above it, or null to leave the thermostat alone. The Nest goes into Eco by itself later; until
+ * then there is no point in heating an empty house beyond the baseline. That goes for a setpoint
+ * someone chose by hand too.
+ *
+ * Only on the first tick that finds nobody home after one that found somebody home
+ * (`lastOccupancy`), and only when the agent would otherwise be running: online, in HEAT mode,
+ * not in Eco, within the schedule.
+ */
+export function leavingSetpoint(
+  status: ThermostatView,
+  lastOccupancy: string | null,
+  now: Date,
+  cfg: Pick<Config, "schedule" | "baselineCelsius" | "minCelsius" | "maxCelsius">,
+  timeZone: string,
+  unit: TemperatureUnit = "CELSIUS",
+): number | null {
+  if (lastOccupancy !== "OCCUPIED" || status.occupancy !== "UNOCCUPIED") return null;
+  // Would anything else have paused this tick?
+  if (gate({ ...status, occupancy: "OCCUPIED" }, now, cfg, timeZone, null).paused) return null;
+  const baseline = roundWithin(cfg.baselineCelsius, cfg.minCelsius, cfg.maxCelsius, unit);
+  return status.heatSetpointCelsius! - baseline >= MIN_CHANGE[unit] ? baseline : null;
 }
 
 /**

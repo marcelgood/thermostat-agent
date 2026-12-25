@@ -6,6 +6,7 @@
  * A tick reads the thermostat, decides whether to act at all (gate), reads the weather, gets an
  * offset from Claude (or reuses the last one), makes it safe (guard), and writes it (apply).
  * When somebody is home but the Nest is in Eco, the tick turns Eco off instead (exitEco).
+ * When everybody has just left, it lowers a raised setpoint to the baseline (lowerSetpoint).
  * The rules live in policy.ts and schedule.ts; this file wires them together and keeps the
  * state that has to survive from one tick to the next.
  */
@@ -13,7 +14,7 @@ import { Annotation, END, START, StateGraph, type BaseCheckpointSaver } from "@l
 import type { Config } from "./config.js";
 import type { Decider, Decision, Situation } from "./decider.js";
 import type { HeatingResponse } from "./heating.js";
-import { gate, guard, inputsKey, isManualOverride, sameSetpoint, type GuardResult } from "./policy.js";
+import { gate, guard, inputsKey, isManualOverride, leavingSetpoint, sameSetpoint, type GuardResult } from "./policy.js";
 import { localTime } from "./schedule.js";
 import type { ToolPort } from "./tools.js";
 import { formatTemperature, type TemperatureUnit } from "./units.js";
@@ -104,6 +105,8 @@ export interface Tick {
   guard?: GuardResult;
   /** What was written, or in a dry run what would have been. */
   applied?: { celsius: number; dryRun: boolean };
+  /** Set by the gate when everybody has just left and the setpoint is above the baseline: what to lower it to. */
+  lowerTo?: number;
   /** Set by the gate when this tick should turn Eco off rather than adjust the setpoint. */
   exitEco?: boolean;
   /** Set when exitEco ran: Eco was turned off (or in a dry run, would have been). */
@@ -132,6 +135,8 @@ export const State = Annotation.Root({
   lastChangeAt: last<string | null>(null),
   /** While set and in the future, a manual change is being left alone. */
   holdUntil: last<string | null>(null),
+  /** The last tick's occupancy; comparing it with the current one is how everybody leaving is noticed. */
+  lastOccupancy: last<string | null>(null),
   /** The model's last answer, for reuse while the weather hasn't changed. */
   lastDecision: last<StoredDecision | null>(null),
   // This tick only.
@@ -158,6 +163,7 @@ export interface GraphDeps {
  *
  * readThermostat → gate ─(paused)→ END
  *                       ├─(home, Eco on)→ exitEco → END
+ *                       ├─(just left, above baseline)→ lowerSetpoint → END
  *                       └→ readWeather ─(unchanged)→ reuse ─┐
  *                                      └→ decide ───────────┴→ guard ─(keep)→ END
  *                                                                    └→ apply → END
@@ -186,13 +192,17 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
   /**
    * Decides whether this tick may change anything (see gate() in policy.ts), and keeps track of
    * manual changes. When it pauses, the conditional edge after it ends the tick, or goes to
-   * exitEco.
+   * exitEco or lowerSetpoint.
    */
   const checkGate = (s: GraphState) => {
     const status = s.tick.status!;
     const current = status.heatSetpointCelsius;
     const result = gate(status, now(s), config, location.timezone, s.holdUntil);
+    const lowerTo = leavingSetpoint(status, s.lastOccupancy, now(s), config, location.timezone, unit(s));
     const update: Partial<GraphState> = {};
+    // When lowering, lowerSetpoint records it once the write has worked, so that a failed one is
+    // tried again at the next tick.
+    if (lowerTo === null) update.lastOccupancy = status.occupancy;
     // The setpoint isn't what the agent last set: something else (usually the Nest's own
     // schedule) has undone that change, so the rate limit no longer counts from it.
     if (current !== null && s.lastAgentSetpoint !== null && s.lastChangeAt && !sameSetpoint(current, s.lastAgentSetpoint)) {
@@ -207,7 +217,7 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
       // off: the first tick after it adopts what it finds, as on a first run.
       if (status.eco === "MANUAL_ECO") update.lastAgentSetpoint = null;
       else if (current !== null && !s.holdUntil) update.lastAgentSetpoint = current;
-      return { ...update, tick: { ...s.tick, paused: result.reason, ...(result.exitEco && { exitEco: true }) } };
+      return { ...update, tick: { ...s.tick, paused: result.reason, ...(result.exitEco && { exitEco: true }), ...(lowerTo !== null && { lowerTo }) } };
     }
     if (s.holdUntil) update.holdUntil = null; // gate() let us through, so the hold has run out
     if (current !== null && isManualOverride(current, s.lastAgentSetpoint, config.baselineCelsius, unit(s))) {
@@ -315,7 +325,28 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
   };
 
   /**
-   * Writes the target through the MCP server: with exitEco, the only places anything is written.
+   * Lowers the setpoint to the baseline through the MCP server, when everybody has just left (see
+   * leavingSetpoint()). The rate limit neither holds this back nor counts from it, so the first
+   * tick with somebody home again can raise the setpoint at once. A manual change that was being
+   * held is gone now, so its hold ends too. In a dry run it only records what it would have set.
+   */
+  const lowerSetpoint = async (s: GraphState) => {
+    const target = s.tick.lowerTo!;
+    const lastOccupancy = s.tick.status!.occupancy;
+    if (config.dryRun) return { lastOccupancy, tick: { ...s.tick, applied: { celsius: target, dryRun: true } } };
+    await tools.call("set_heat_setpoint", { celsius: target });
+    return {
+      lastOccupancy,
+      lastAgentSetpoint: target,
+      lastChangeAt: null,
+      holdUntil: null,
+      tick: { ...s.tick, holdUntilLocal: undefined, applied: { celsius: target, dryRun: false } },
+    };
+  };
+
+  /**
+   * Writes the target through the MCP server: with exitEco and lowerSetpoint, the only places
+   * anything is written.
    * In a dry run it only records what it would have set, and leaves lastAgentSetpoint alone,
    * because the thermostat didn't change.
    */
@@ -339,12 +370,19 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
     .addNode("guard", guardNode)
     .addNode("apply", apply)
     .addNode("exitEco", exitEco)
+    .addNode("lowerSetpoint", lowerSetpoint)
     .addEdge(START, "readThermostat")
     .addEdge("readThermostat", "gate")
     // Paused (nobody home, off, Eco, schedule, hold, manual change): end the tick here, unless
-    // somebody is home and Eco is to be turned off.
-    .addConditionalEdges("gate", (s) => (s.tick.exitEco ? "exitEco" : s.tick.paused ? END : "readWeather"), ["exitEco", "readWeather", END])
+    // somebody is home and Eco is to be turned off, or everybody has just left and the setpoint
+    // is to be lowered.
+    .addConditionalEdges(
+      "gate",
+      (s) => (s.tick.exitEco ? "exitEco" : s.tick.lowerTo !== undefined ? "lowerSetpoint" : s.tick.paused ? END : "readWeather"),
+      ["exitEco", "lowerSetpoint", "readWeather", END],
+    )
     .addEdge("exitEco", END)
+    .addEdge("lowerSetpoint", END)
     .addConditionalEdges("readWeather", reuseOrDecide, { reuse: "reuse", decide: "decide" })
     .addEdge("reuse", "guard")
     .addEdge("decide", "guard")
@@ -358,7 +396,7 @@ export type TickGraph = ReturnType<typeof buildGraph>;
 
 /**
  * Every tick runs on the same checkpointer thread; that's what carries lastAgentSetpoint,
- * holdUntil and lastDecision from one tick to the next.
+ * holdUntil, lastOccupancy and lastDecision from one tick to the next.
  */
 export const THREAD = { configurable: { thread_id: "thermostat" } };
 
