@@ -174,14 +174,16 @@ Then set `"dryRun": false` in the Pi's `config/config.json` when you want the ag
 
 ### Temperature units
 
-There is nothing to configure: the agent reads the unit from the thermostat at every tick, so changing it on the Nest is enough. For a thermostat in °F:
+The agent uses the unit your thermostat is set to, °C or °F. It checks at every tick, so if you change the unit on the Nest, the agent follows.
 
-- setpoints are whole °F, and each step of Claude's offset is 1 °F (for one in °C, 0.5 °C);
-- the log's text and Claude's explanations are in °F.
+| | Nest set to °C | Nest set to °F |
+|---|---|---|
+| The agent changes the setpoint in steps of | 0.5 °C | 1 °F |
+| The log's text and Claude's explanations are in | °C | °F |
 
-Inside, everything stays in °C, as in HomeKit: Claude decides in °C steps and the code converts, so the rules and the eval's results hold for both. The other fields in `data/decisions.log` are always in °C too.
+Internally, the agent always works in °C and converts where needed. The numbers in `data/decisions.log` are therefore in °C with either setting; only its text (such as the summary and Claude's reasoning) follows the thermostat.
 
-The settings can be given in either unit, whatever the thermostat uses: `baselineFahrenheit`, `maxOffsetFahrenheit`, `minFahrenheit` and `maxFahrenheit` instead of the `...Celsius` ones, for example `"baselineFahrenheit": 69`. [config.example.fahrenheit.json](config/config.example.fahrenheit.json) has them all.
+You can write the temperatures in `config/config.json` in either unit, whatever the thermostat is set to. For °F, use `baselineFahrenheit`, `maxOffsetFahrenheit`, `minFahrenheit` and `maxFahrenheit` instead of the settings ending in `Celsius`, for example `"baselineFahrenheit": 69`. [config.example.fahrenheit.json](config/config.example.fahrenheit.json) shows them all.
 
 ## Logs
 
