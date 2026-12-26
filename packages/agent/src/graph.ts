@@ -14,7 +14,15 @@ import { Annotation, END, START, StateGraph, type BaseCheckpointSaver } from "@l
 import type { Config } from "./config.js";
 import type { Decider, Decision, Situation } from "./decider.js";
 import type { HeatingResponse } from "./heating.js";
-import { gate, guard, inputsKey, isManualOverride, leavingSetpoint, sameSetpoint, type GuardResult } from "./policy.js";
+import {
+  gate,
+  guard,
+  inputsKey,
+  isManualOverride,
+  leavingSetpoint,
+  sameSetpoint,
+  type GuardResult,
+} from "./policy.js";
 import { localTime } from "./schedule.js";
 import type { ToolPort } from "./tools.js";
 import { formatTemperature, type TemperatureUnit } from "./units.js";
@@ -67,7 +75,11 @@ export interface StoredDecision extends Decision {
   /** inputsKey() of the readings at the time; a later tick with the same key can reuse it. */
   inputsKey: string;
   /** The readings it was made for, shown to the model with the next decision (absent in older state). */
-  basedOn?: { weather: CurrentWeather; indoorCelsius: number | null; indoorHumidityPercent: number | null };
+  basedOn?: {
+    weather: CurrentWeather;
+    indoorCelsius: number | null;
+    indoorHumidityPercent: number | null;
+  };
 }
 
 /**
@@ -105,7 +117,10 @@ export interface Tick {
   guard?: GuardResult;
   /** What was written, or in a dry run what would have been. */
   applied?: { celsius: number; dryRun: boolean };
-  /** Set by the gate when everybody has just left and the setpoint is above the baseline: what to lower it to. */
+  /**
+   * Set by the gate when everybody has just left and the setpoint is above the baseline: what to
+   * lower it to.
+   */
   lowerTo?: number;
   /** Set by the gate when this tick should turn Eco off rather than adjust the setpoint. */
   exitEco?: boolean;
@@ -114,7 +129,8 @@ export interface Tick {
 }
 
 /** A state field that keeps the last value written to it (no merging), starting at `initial`. */
-const last = <T>(initial: T) => Annotation<T>({ reducer: (_prev, next) => next, default: () => initial });
+const last = <T>(initial: T) =>
+  Annotation<T>({ reducer: (_prev, next) => next, default: () => initial });
 
 /**
  * The graph's state. The checkpointer saves it after every step under one fixed thread id, so
@@ -124,8 +140,8 @@ export const State = Annotation.Root({
   // Kept across ticks by the checkpointer.
   /**
    * The setpoint the agent last set, or adopted from the thermostat (on the first run, while
-   * paused, or after a manual change); null while the thermostat is in Eco. Comparing it with the current setpoint is how manual
-   * changes are noticed.
+   * paused, or after a manual change); null while the thermostat is in Eco. Comparing it with the
+   * current setpoint is how manual changes are noticed.
    */
   lastAgentSetpoint: last<number | null>(null),
   /**
@@ -170,7 +186,14 @@ export interface GraphDeps {
  *
  * Each node gets the whole state and returns only the fields it changes.
  */
-export function buildGraph({ config, location, tools, decide, checkpointer, heatingResponse }: GraphDeps) {
+export function buildGraph({
+  config,
+  location,
+  tools,
+  decide,
+  checkpointer,
+  heatingResponse,
+}: GraphDeps) {
   const now = (s: GraphState) => new Date(s.tick.now);
   const localLabel = (at: Date) => localTime(at, location.timezone).label;
   const unit = (s: GraphState) => s.tick.status?.temperatureUnit ?? "CELSIUS";
@@ -198,14 +221,26 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
     const status = s.tick.status!;
     const current = status.heatSetpointCelsius;
     const result = gate(status, now(s), config, location.timezone, s.holdUntil);
-    const lowerTo = leavingSetpoint(status, s.lastOccupancy, now(s), config, location.timezone, unit(s));
+    const lowerTo = leavingSetpoint(
+      status,
+      s.lastOccupancy,
+      now(s),
+      config,
+      location.timezone,
+      unit(s),
+    );
     const update: Partial<GraphState> = {};
     // When lowering, lowerSetpoint records it once the write has worked, so that a failed one is
     // tried again at the next tick.
     if (lowerTo === null) update.lastOccupancy = status.occupancy;
     // The setpoint isn't what the agent last set: something else (usually the Nest's own
     // schedule) has undone that change, so the rate limit no longer counts from it.
-    if (current !== null && s.lastAgentSetpoint !== null && s.lastChangeAt && !sameSetpoint(current, s.lastAgentSetpoint)) {
+    if (
+      current !== null &&
+      s.lastAgentSetpoint !== null &&
+      s.lastChangeAt &&
+      !sameSetpoint(current, s.lastAgentSetpoint)
+    ) {
       update.lastChangeAt = null;
     }
     if (result.paused) {
@@ -217,17 +252,34 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
       // off: the first tick after it adopts what it finds, as on a first run.
       if (status.eco === "MANUAL_ECO") update.lastAgentSetpoint = null;
       else if (current !== null && !s.holdUntil) update.lastAgentSetpoint = current;
-      return { ...update, tick: { ...s.tick, paused: result.reason, ...(result.exitEco && { exitEco: true }), ...(lowerTo !== null && { lowerTo }) } };
+      return {
+        ...update,
+        tick: {
+          ...s.tick,
+          paused: result.reason,
+          ...(result.exitEco && { exitEco: true }),
+          ...(lowerTo !== null && { lowerTo }),
+        },
+      };
     }
     if (s.holdUntil) update.holdUntil = null; // gate() let us through, so the hold has run out
-    if (current !== null && isManualOverride(current, s.lastAgentSetpoint, config.baselineCelsius, unit(s))) {
+    if (
+      current !== null &&
+      isManualOverride(current, s.lastAgentSetpoint, config.baselineCelsius, unit(s))
+    ) {
       // Someone changed the setpoint: start a hold and stop this tick.
-      const until = new Date(now(s).getTime() + config.manualOverrideHoldMinutes * 60_000).toISOString();
+      const until = new Date(
+        now(s).getTime() + config.manualOverrideHoldMinutes * 60_000,
+      ).toISOString();
       return {
         ...update,
         lastAgentSetpoint: current, // adopt it: once the hold ends, this is no longer "a change"
         holdUntil: until,
-        tick: { ...s.tick, manualOverride: true, paused: `manual change to ${formatTemperature(current, unit(s))}, holding until ${localLabel(new Date(until))}` },
+        tick: {
+          ...s.tick,
+          manualOverride: true,
+          paused: `manual change to ${formatTemperature(current, unit(s))}, holding until ${localLabel(new Date(until))}`,
+        },
       };
     }
     // First run: nothing to compare with yet, so the current setpoint becomes the reference.
@@ -267,12 +319,16 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
   };
 
   /** Uses the last decision for this tick. */
-  const reuse = (s: GraphState) => ({ tick: { ...s.tick, decision: s.lastDecision!, decisionReused: true } });
+  const reuse = (s: GraphState) => ({
+    tick: { ...s.tick, decision: s.lastDecision!, decisionReused: true },
+  });
 
   /** Asks the model for an offset, giving it everything read so far, and remembers the answer. */
   const decideNode = async (s: GraphState) => {
     const prev = s.lastDecision;
-    const prevAge = prev ? Math.round((now(s).getTime() - new Date(prev.at).getTime()) / 60_000) : Infinity;
+    const prevAge = prev
+      ? Math.round((now(s).getTime() - new Date(prev.at).getTime()) / 60_000)
+      : Infinity;
     const basedOn = {
       weather: s.tick.weather!,
       indoorCelsius: s.tick.status!.ambientCelsius,
@@ -293,12 +349,20 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
       ...(response && { heatingResponse: response }),
       ...(prev?.basedOn &&
         prevAge <= PREVIOUS_DECISION_MAX_AGE_MINUTES && {
-          previousDecision: { minutesAgo: prevAge, offsetCelsius: prev.offsetCelsius, reasoning: prev.reasoning, basedOn: prev.basedOn },
+          previousDecision: {
+            minutesAgo: prevAge,
+            offsetCelsius: prev.offsetCelsius,
+            reasoning: prev.reasoning,
+            basedOn: prev.basedOn,
+          },
         }),
     };
     const decision = await decide(situation);
     const stored: StoredDecision = { ...decision, at: s.tick.now, inputsKey: key(s), basedOn };
-    return { lastDecision: stored, tick: { ...s.tick, decision: stored, situation, decisionReused: false } };
+    return {
+      lastDecision: stored,
+      tick: { ...s.tick, decision: stored, situation, decisionReused: false },
+    };
   };
 
   /** Turns the offset into a safe target and decides whether to write it (see guard() in policy.ts). */
@@ -306,7 +370,13 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
     tick: {
       ...s.tick,
       guard: guard(
-        { offsetCelsius: s.tick.decision!.offsetCelsius, currentCelsius: s.tick.status!.heatSetpointCelsius!, lastChangeAt: s.lastChangeAt, now: now(s), unit: unit(s) },
+        {
+          offsetCelsius: s.tick.decision!.offsetCelsius,
+          currentCelsius: s.tick.status!.heatSetpointCelsius!,
+          lastChangeAt: s.lastChangeAt,
+          now: now(s),
+          unit: unit(s),
+        },
         config,
       ),
     },
@@ -333,7 +403,8 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
   const lowerSetpoint = async (s: GraphState) => {
     const target = s.tick.lowerTo!;
     const lastOccupancy = s.tick.status!.occupancy;
-    if (config.dryRun) return { lastOccupancy, tick: { ...s.tick, applied: { celsius: target, dryRun: true } } };
+    if (config.dryRun)
+      return { lastOccupancy, tick: { ...s.tick, applied: { celsius: target, dryRun: true } } };
     await tools.call("set_heat_setpoint", { celsius: target });
     return {
       lastOccupancy,
@@ -361,35 +432,47 @@ export function buildGraph({ config, location, tools, decide, checkpointer, heat
     };
   };
 
-  return new StateGraph(State)
-    .addNode("readThermostat", readThermostat)
-    .addNode("gate", checkGate)
-    .addNode("readWeather", readWeather)
-    .addNode("reuse", reuse)
-    .addNode("decide", decideNode)
-    .addNode("guard", guardNode)
-    .addNode("apply", apply)
-    .addNode("exitEco", exitEco)
-    .addNode("lowerSetpoint", lowerSetpoint)
-    .addEdge(START, "readThermostat")
-    .addEdge("readThermostat", "gate")
-    // Paused (nobody home, off, Eco, schedule, hold, manual change): end the tick here, unless
-    // somebody is home and Eco is to be turned off, or everybody has just left and the setpoint
-    // is to be lowered.
-    .addConditionalEdges(
-      "gate",
-      (s) => (s.tick.exitEco ? "exitEco" : s.tick.lowerTo !== undefined ? "lowerSetpoint" : s.tick.paused ? END : "readWeather"),
-      ["exitEco", "lowerSetpoint", "readWeather", END],
-    )
-    .addEdge("exitEco", END)
-    .addEdge("lowerSetpoint", END)
-    .addConditionalEdges("readWeather", reuseOrDecide, { reuse: "reuse", decide: "decide" })
-    .addEdge("reuse", "guard")
-    .addEdge("decide", "guard")
-    // "keep" (too small a change, or too soon after the last one): end without writing.
-    .addConditionalEdges("guard", (s) => (s.tick.guard!.action === "set" ? "apply" : END), ["apply", END])
-    .addEdge("apply", END)
-    .compile({ checkpointer });
+  return (
+    new StateGraph(State)
+      .addNode("readThermostat", readThermostat)
+      .addNode("gate", checkGate)
+      .addNode("readWeather", readWeather)
+      .addNode("reuse", reuse)
+      .addNode("decide", decideNode)
+      .addNode("guard", guardNode)
+      .addNode("apply", apply)
+      .addNode("exitEco", exitEco)
+      .addNode("lowerSetpoint", lowerSetpoint)
+      .addEdge(START, "readThermostat")
+      .addEdge("readThermostat", "gate")
+      // Paused (nobody home, off, Eco, schedule, hold, manual change): end the tick here, unless
+      // somebody is home and Eco is to be turned off, or everybody has just left and the setpoint
+      // is to be lowered.
+      .addConditionalEdges(
+        "gate",
+        (s) =>
+          s.tick.exitEco
+            ? "exitEco"
+            : s.tick.lowerTo !== undefined
+              ? "lowerSetpoint"
+              : s.tick.paused
+                ? END
+                : "readWeather",
+        ["exitEco", "lowerSetpoint", "readWeather", END],
+      )
+      .addEdge("exitEco", END)
+      .addEdge("lowerSetpoint", END)
+      .addConditionalEdges("readWeather", reuseOrDecide, { reuse: "reuse", decide: "decide" })
+      .addEdge("reuse", "guard")
+      .addEdge("decide", "guard")
+      // "keep" (too small a change, or too soon after the last one): end without writing.
+      .addConditionalEdges("guard", (s) => (s.tick.guard!.action === "set" ? "apply" : END), [
+        "apply",
+        END,
+      ])
+      .addEdge("apply", END)
+      .compile({ checkpointer })
+  );
 }
 
 export type TickGraph = ReturnType<typeof buildGraph>;

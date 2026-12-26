@@ -85,7 +85,11 @@ export const MIN_RUNS = 2;
  * a thermostat reading (an error).
  */
 export function sampleFromRecord(record: unknown): Sample | null {
-  const r = record as { at?: string; thermostat?: { indoor?: number | null; hvac?: string | null }; weather?: { temp?: number } };
+  const r = record as {
+    at?: string;
+    thermostat?: { indoor?: number | null; hvac?: string | null };
+    weather?: { temp?: number };
+  };
   if (!r?.at || !r.thermostat) return null;
   const at = Date.parse(r.at);
   if (Number.isNaN(at)) return null;
@@ -109,7 +113,8 @@ function measure(run: Sample[], after: Sample, before: Sample[]): Run | null {
   for (let i = 1; i < seq.length; i++) {
     const prev = seq[i - 1]!;
     const cur = seq[i]!;
-    if (cur.at - prev.at > MAX_GAP_MS || prev.indoorCelsius === null || cur.indoorCelsius === null) return null;
+    if (cur.at - prev.at > MAX_GAP_MS || prev.indoorCelsius === null || cur.indoorCelsius === null)
+      return null;
     const d = cur.indoorCelsius - prev.indoorCelsius;
     if (d < 0) return null; // the reading hovering between two steps: not a clean warm-up
     if (d > 0) {
@@ -195,11 +200,24 @@ function band(runs: Run[], now: number): Band | undefined {
  * The model's view of the runs at `now`: the recent ones (MAX_AGE_DAYS, and none before
  * `changedOn`, a YYYY-MM-DD date), averaged per group. Undefined when no group has enough runs.
  */
-export function heatingResponse(runs: Run[], now: Date, changedOn?: string): HeatingResponse | undefined {
-  const from = Math.max(now.getTime() - MAX_AGE_DAYS * DAY, changedOn ? Date.parse(changedOn) : -Infinity);
+export function heatingResponse(
+  runs: Run[],
+  now: Date,
+  changedOn?: string,
+): HeatingResponse | undefined {
+  const from = Math.max(
+    now.getTime() - MAX_AGE_DAYS * DAY,
+    changedOn ? Date.parse(changedOn) : -Infinity,
+  );
   const recent = runs.filter((r) => r.start >= from && r.end <= now.getTime());
-  const afterLongOff = band(recent.filter((r) => r.afterLongOff), now.getTime());
-  const houseWarm = band(recent.filter((r) => !r.afterLongOff), now.getTime());
+  const afterLongOff = band(
+    recent.filter((r) => r.afterLongOff),
+    now.getTime(),
+  );
+  const houseWarm = band(
+    recent.filter((r) => !r.afterLongOff),
+    now.getTime(),
+  );
   if (!afterLongOff && !houseWarm) return undefined;
   return { ...(afterLongOff && { afterLongOff }), ...(houseWarm && { houseWarm }) };
 }
@@ -242,7 +260,8 @@ export class HeatingHistory {
     }
     const keepFrom = s.at - MAX_AGE_DAYS * DAY;
     if (this.samples[0]!.at < keepFrom) this.samples = this.samples.filter((x) => x.at >= keepFrom);
-    if (this.runs[0] && this.runs[0].start < keepFrom) this.runs = this.runs.filter((r) => r.start >= keepFrom);
+    if (this.runs[0] && this.runs[0].start < keepFrom)
+      this.runs = this.runs.filter((r) => r.start >= keepFrom);
   }
 
   /**

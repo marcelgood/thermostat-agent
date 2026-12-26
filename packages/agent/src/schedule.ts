@@ -14,7 +14,10 @@ export interface LocalTime {
   label: string;
 }
 
-/** Converts a moment to the weekday and time of day in `timeZone` (an IANA name, e.g. "America/Los_Angeles"). */
+/**
+ * Converts a moment to the weekday and time of day in `timeZone` (an IANA name, e.g.
+ * "America/Los_Angeles").
+ */
 export function localTime(now: Date, timeZone: string): LocalTime {
   // Intl does the timezone and daylight saving arithmetic; we only pick the parts out.
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -29,7 +32,11 @@ export function localTime(now: Date, timeZone: string): LocalTime {
   if (!WEEKDAYS.includes(weekday)) throw new Error(`Unexpected weekday "${get("weekday")}"`);
   const hour = Number(get("hour"));
   const minute = Number(get("minute"));
-  return { weekday, minutes: hour * 60 + minute, label: `${get("weekday")} ${get("hour")}:${get("minute")}` };
+  return {
+    weekday,
+    minutes: hour * 60 + minute,
+    label: `${get("weekday")} ${get("hour")}:${get("minute")}`,
+  };
 }
 
 /** "HH:MM" to minutes since midnight. */
@@ -62,5 +69,7 @@ export function isWithinSchedule(now: Date, schedule: Schedule, timeZone: string
   if (today) return true;
   // The early-morning part of yesterday's windows that run past midnight.
   const yesterday = WEEKDAYS[(WEEKDAYS.indexOf(t.weekday) + 6) % 7]!;
-  return windowsFor(schedule, yesterday).some((w) => toMinutes(w.start) > toMinutes(w.end) && t.minutes < toMinutes(w.end));
+  return windowsFor(schedule, yesterday).some(
+    (w) => toMinutes(w.start) > toMinutes(w.end) && t.minutes < toMinutes(w.end),
+  );
 }

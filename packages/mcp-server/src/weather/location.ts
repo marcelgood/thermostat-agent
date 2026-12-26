@@ -57,15 +57,29 @@ export function addressKey(a: Address): string {
 }
 
 /**
- * Nominatim's structured search, by postal code and country. Returns the best match, or undefined if there is none. Nominatim has no timezones.
+ * Nominatim's structured search, by postal code and country. Returns the best match, or undefined
+ * if there is none. Nominatim has no timezones.
  */
-async function nominatim(a: Address, fetchFn: Fetch): Promise<Omit<ResolvedLocation, "timezone"> | undefined> {
-  const params = new URLSearchParams({ format: "jsonv2", addressdetails: "1", limit: "1", postalcode: a.postalCode, countrycodes: a.country.toLowerCase() });
+async function nominatim(
+  a: Address,
+  fetchFn: Fetch,
+): Promise<Omit<ResolvedLocation, "timezone"> | undefined> {
+  const params = new URLSearchParams({
+    format: "jsonv2",
+    addressdetails: "1",
+    limit: "1",
+    postalcode: a.postalCode,
+    countrycodes: a.country.toLowerCase(),
+  });
   const res = await fetchFn(`https://nominatim.openstreetmap.org/search?${params}`, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
   });
   if (!res.ok) throw new Error(`Nominatim ${res.status}: ${await res.text()}`);
-  const hits = (await res.json()) as { lat: string; lon: string; address?: Record<string, string> }[];
+  const hits = (await res.json()) as {
+    lat: string;
+    lon: string;
+    address?: Record<string, string>;
+  }[];
   const hit = hits[0];
   if (!hit) return undefined;
   // Which field holds the place depends on its size.
@@ -83,12 +97,27 @@ async function nominatim(a: Address, fetchFn: Fetch): Promise<Omit<ResolvedLocat
  * The fallback: Open-Meteo's geocoder, searched by postal code within the country. It returns
  * the timezone as well.
  */
-async function openMeteoGeocoding(a: Address, fetchFn: Fetch): Promise<ResolvedLocation | undefined> {
-  const params = new URLSearchParams({ name: a.postalCode, countryCode: a.country.toUpperCase(), count: "1", format: "json" });
+async function openMeteoGeocoding(
+  a: Address,
+  fetchFn: Fetch,
+): Promise<ResolvedLocation | undefined> {
+  const params = new URLSearchParams({
+    name: a.postalCode,
+    countryCode: a.country.toUpperCase(),
+    count: "1",
+    format: "json",
+  });
   const res = await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?${params}`);
   if (!res.ok) throw new Error(`Open-Meteo geocoding ${res.status}: ${await res.text()}`);
   const body = (await res.json()) as {
-    results?: { latitude: number; longitude: number; timezone: string; name: string; admin1?: string; country?: string }[];
+    results?: {
+      latitude: number;
+      longitude: number;
+      timezone: string;
+      name: string;
+      admin1?: string;
+      country?: string;
+    }[];
   };
   const r = body.results?.[0];
   if (!r) return undefined;
@@ -110,10 +139,14 @@ export async function geocode(a: Address, fetchFn: Fetch = fetch): Promise<Resol
     viaNominatim = undefined; // fall through to the fallback
   }
   if (viaNominatim) {
-    return { ...viaNominatim, timezone: await timezoneAt(viaNominatim.latitude, viaNominatim.longitude, fetchFn) };
+    return {
+      ...viaNominatim,
+      timezone: await timezoneAt(viaNominatim.latitude, viaNominatim.longitude, fetchFn),
+    };
   }
   const fallback = await openMeteoGeocoding(a, fetchFn);
-  if (!fallback) throw new Error(`Could not find a location for postal code ${a.postalCode} (${a.country}).`);
+  if (!fallback)
+    throw new Error(`Could not find a location for postal code ${a.postalCode} (${a.country}).`);
   return fallback;
 }
 

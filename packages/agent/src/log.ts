@@ -17,11 +17,14 @@ const SYMBOL: Record<TemperatureUnit, string> = { CELSIUS: "°C", FAHRENHEIT: "�
 export function summary(s: GraphState, outcome: string): string {
   const t = s.tick;
   const unit = unitOf(s);
-  const show = (c: number | null | undefined) => (c === null || c === undefined ? `${c}` : formatTemperature(c, unit));
+  const show = (c: number | null | undefined) =>
+    c === null || c === undefined ? `${c}` : formatTemperature(c, unit);
   const current = show(t.status?.heatSetpointCelsius);
   /** The current setpoint without its unit, for "21 → 21.5 °C". */
   const from = current.replace(/ °[CF]$/, "");
-  const offset = t.decision ? ` (offset ${signed(difference(t.decision.offsetCelsius, unit))} ${SYMBOL[unit]}${t.decisionReused ? ", reused" : ""})` : "";
+  const offset = t.decision
+    ? ` (offset ${signed(difference(t.decision.offsetCelsius, unit))} ${SYMBOL[unit]}${t.decisionReused ? ", reused" : ""})`
+    : "";
   // An offset of 0 that still changes the setpoint is a return to the baseline: say so, or the
   // headline reads like a change nothing asked for.
   const back = t.decision?.offsetCelsius === 0 ? ", back to the baseline" : "";
@@ -57,16 +60,16 @@ export function outcomeOf(s: GraphState): string {
       ? "would-turn-eco-off"
       : "eco-off"
     : t.lowerTo !== undefined && t.applied
-    ? t.applied.dryRun
-      ? "would-lower"
-      : "lowered"
-    : t.paused
-    ? "paused"
-    : t.applied
       ? t.applied.dryRun
-        ? "would-set"
-        : "set"
-      : "kept";
+        ? "would-lower"
+        : "lowered"
+      : t.paused
+        ? "paused"
+        : t.applied
+          ? t.applied.dryRun
+            ? "would-set"
+            : "set"
+          : "kept";
 }
 
 /** One JSON line per tick: what the agent saw, decided and did. */
@@ -113,11 +116,16 @@ export function tickRecord(s: GraphState): Record<string, unknown> {
 }
 
 const signed = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
-const known = <T>(v: T | null | undefined, f: (v: T) => string) => (v === null || v === undefined ? null : f(v));
+const known = <T>(v: T | null | undefined, f: (v: T) => string) =>
+  v === null || v === undefined ? null : f(v);
 const joined = (parts: (string | null)[]) => parts.filter((p) => p !== null).join(", ");
 
 /** What the heating is doing, in words: the thermostat reports OFF, HEATING or COOLING. */
-const HVAC_TEXT: Record<string, string> = { OFF: "heating off", HEATING: "heating on", COOLING: "cooling on" };
+const HVAC_TEXT: Record<string, string> = {
+  OFF: "heating off",
+  HEATING: "heating on",
+  COOLING: "cooling on",
+};
 const hvacText = (status: string) => HVAC_TEXT[status] ?? status.toLowerCase();
 
 /**
@@ -159,9 +167,19 @@ export function describeTick(s: GraphState): string {
   const d = t.decision;
   if (d) {
     lines.push(`  Claude${t.decisionReused ? " (earlier answer, reused)" : ""}: ${d.reasoning}`);
-    if (d.factors.length) lines.push("  Factors: " + d.factors.map((f) => `${f.factor.replaceAll("_", " ")} ${signed(difference(f.effectCelsius, unit))}`).join(", "));
+    if (d.factors.length)
+      lines.push(
+        "  Factors: " +
+          d.factors
+            .map(
+              (f) =>
+                `${f.factor.replaceAll("_", " ")} ${signed(difference(f.effectCelsius, unit))}`,
+            )
+            .join(", "),
+      );
   }
-  if (t.holdUntilLocal && !t.paused?.startsWith("manual change")) lines.push(`  Holding a manual change until ${t.holdUntilLocal}`);
+  if (t.holdUntilLocal && !t.paused?.startsWith("manual change"))
+    lines.push(`  Holding a manual change until ${t.holdUntilLocal}`);
   return lines.join("\n");
 }
 

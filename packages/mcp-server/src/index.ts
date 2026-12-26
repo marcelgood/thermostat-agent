@@ -77,7 +77,8 @@ server.registerTool(
     title: "Thermostat status",
     description:
       "Reads the Nest thermostat: mode (HEAT/COOL/HEATCOOL/OFF), eco (MANUAL_ECO or OFF), heat setpoint, " +
-      "indoor temperature and humidity, whether the heating is running, and connectivity. Temperatures in °C; temperatureUnit is what the thermostat shows. " +
+      "indoor temperature and humidity, whether the heating is running, and connectivity. " +
+      "Temperatures in °C; temperatureUnit is what the thermostat shows. " +
       "Also occupancy (OCCUPIED, UNOCCUPIED or UNKNOWN): whether anybody is home.",
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
@@ -90,7 +91,12 @@ server.registerTool(
     title: "Set heat setpoint",
     description: `Sets the Nest's heat setpoint in °C (${MIN_SETPOINT}–${MAX_SETPOINT}). Only works in HEAT mode with Eco off.`,
     inputSchema: { celsius: z.number().describe("Heat setpoint in °C") },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
   },
   async ({ celsius }) => {
     if (!Number.isFinite(celsius) || celsius < MIN_SETPOINT || celsius > MAX_SETPOINT) {
@@ -103,7 +109,8 @@ server.registerTool(
       const home = await client.home();
       const before = toStatus(home);
       if (before.connectivity === "OFFLINE") throw new Error("Refused: the thermostat is offline.");
-      if (before.mode !== "HEAT") throw new Error(`Refused: the thermostat is in ${before.mode} mode, not HEAT.`);
+      if (before.mode !== "HEAT")
+        throw new Error(`Refused: the thermostat is in ${before.mode} mode, not HEAT.`);
       if (before.eco === "MANUAL_ECO") throw new Error("Refused: the thermostat is in Eco mode.");
       await client.setTargetTemperature(home.thermostat.uniqueId, celsius);
       return { previousCelsius: before.heatSetpointCelsius, newCelsius: celsius };
@@ -118,7 +125,12 @@ server.registerTool(
     description:
       "Turns the Nest's Eco mode off, so it goes back to its normal setpoint. Refused while the occupancy switch " +
       "says nobody is home. Does nothing if Eco is already off.",
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
   },
   () =>
     // Like set_heat_setpoint, it checks the state itself, whoever calls it: it never takes an
@@ -127,7 +139,10 @@ server.registerTool(
       const client = homebridge();
       const home = await client.home();
       const before = toStatus(home);
-      if (!home.eco) throw new Error("Refused: no Eco switch found in Homebridge (set HOMEBRIDGE_ECO_SWITCH_NAME).");
+      if (!home.eco)
+        throw new Error(
+          "Refused: no Eco switch found in Homebridge (set HOMEBRIDGE_ECO_SWITCH_NAME).",
+        );
       if (before.connectivity === "OFFLINE") throw new Error("Refused: the thermostat is offline.");
       if (before.occupancy === "UNOCCUPIED") throw new Error("Refused: nobody is home.");
       if (before.eco !== "MANUAL_ECO") return { ecoWasOn: false };
@@ -169,7 +184,10 @@ server.registerTool(
     description:
       "Hourly forecast from Open-Meteo for the next hours: temperature, feels-like, precipitation probability and " +
       "amount, cloud cover, wind and gusts, solar radiation. Times are local to the location.",
-    inputSchema: { ...coords, hours: z.number().int().min(1).max(48).default(3).describe("How many hours ahead") },
+    inputSchema: {
+      ...coords,
+      hours: z.number().int().min(1).max(48).default(3).describe("How many hours ahead"),
+    },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
   ({ latitude, longitude, hours }) => run(() => forecast(latitude, longitude, hours)),

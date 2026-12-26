@@ -268,7 +268,9 @@ The system prompt and the tool definitions are the same on every call, so [decid
 ## Development
 
 - `npm test`: unit tests, plus the graph with a fake thermostat and a fake model, plus the exact request sent to Claude. `readme-diagram.test.ts` fails when the diagram in "How a tick works" no longer matches the graph: after changing nodes or edges in [graph.ts](packages/agent/src/graph.ts), regenerate it with `drawMermaid()` and re-add the edge labels.
-- `npm run typecheck` (the eval's code too), `npm run build`. GitHub Actions runs these and the tests on every pull request.
+- `npm run typecheck` (the eval's code too), `npm run build`.
+- `npm run format` formats the code with Prettier; `npm run format:check` only checks it.
+- GitHub Actions runs the format check, the build, the type check and the tests on every pull request.
 - `npm run eval`: the decisions against the real model (see "Evaluating the decisions"). Not part of `npm test`: it costs API calls.
 
 Notes:

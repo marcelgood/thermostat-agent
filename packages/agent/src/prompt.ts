@@ -26,8 +26,14 @@ function hours(h: number): string {
  * The rules and data are in °C for every household, so the eval's results hold for all of them:
  * for one that uses °F, only the wording of the reasoning changes, and guard() rounds to whole °F.
  */
-export function systemPrompt(cfg: Config, heating?: HeatingResponse, unit: TemperatureUnit = "CELSIUS"): string {
-  const afterNight = heating?.afterLongOff ? hours(heating.afterLongOff.hoursPerDegree) : "2 to 3 hours";
+export function systemPrompt(
+  cfg: Config,
+  heating?: HeatingResponse,
+  unit: TemperatureUnit = "CELSIUS",
+): string {
+  const afterNight = heating?.afterLongOff
+    ? hours(heating.afterLongOff.hoursPerDegree)
+    : "2 to 3 hours";
   const houseWarm = heating?.houseWarm ? hours(heating.houseWarm.hoursPerDegree) : "1 hour";
   const speed =
     `after a cold night it takes about ${afterNight} to raise the room by 1 °C, ` +

@@ -86,7 +86,10 @@ interface ForecastResponse {
 }
 
 /** Calls the forecast endpoint with the fixed units, plus the given parameters. */
-async function getForecast(params: Record<string, string>, fetchFn: Fetch): Promise<ForecastResponse> {
+async function getForecast(
+  params: Record<string, string>,
+  fetchFn: Fetch,
+): Promise<ForecastResponse> {
   const url = `${FORECAST_URL}?${new URLSearchParams({
     timezone: "auto",
     wind_speed_unit: "kmh",
@@ -100,7 +103,11 @@ async function getForecast(params: Record<string, string>, fetchFn: Fetch): Prom
 }
 
 /** Current conditions at the coordinates. A variable missing from the response counts as 0. */
-export async function currentWeather(latitude: number, longitude: number, fetchFn: Fetch = fetch): Promise<CurrentWeather> {
+export async function currentWeather(
+  latitude: number,
+  longitude: number,
+  fetchFn: Fetch = fetch,
+): Promise<CurrentWeather> {
   const r = await getForecast(
     { latitude: String(latitude), longitude: String(longitude), current: CURRENT_VARS.join(",") },
     fetchFn,
@@ -166,7 +173,11 @@ export async function forecast(
 }
 
 /** The IANA timezone Open-Meteo reports for these coordinates (timezone=auto). */
-export async function timezoneAt(latitude: number, longitude: number, fetchFn: Fetch = fetch): Promise<string> {
+export async function timezoneAt(
+  latitude: number,
+  longitude: number,
+  fetchFn: Fetch = fetch,
+): Promise<string> {
   const r = await getForecast(
     { latitude: String(latitude), longitude: String(longitude), current: "is_day" },
     fetchFn,
