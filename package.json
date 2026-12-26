@@ -14,6 +14,8 @@
     "build": "npm run build -w packages/mcp-server && npm run build -w packages/agent",
     "typecheck": "npm run typecheck --workspaces",
     "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "accessories": "npm run accessories -w packages/mcp-server",
     "agent": "npm run build && node packages/agent/dist/index.js",
     "once": "npm run build && node packages/agent/dist/index.js --once",
@@ -25,6 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

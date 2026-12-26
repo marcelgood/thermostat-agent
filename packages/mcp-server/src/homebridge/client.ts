@@ -67,7 +67,11 @@ export interface HbService {
 /** HomeKit's TargetHeatingCoolingState values; 3 (AUTO) is the Nest's heat-cool range mode. */
 const MODES: Record<number, ThermostatMode> = { 0: "OFF", 1: "HEAT", 2: "COOL", 3: "HEATCOOL" };
 /** HomeKit's CurrentHeatingCoolingState: what the system is doing right now. */
-const HVAC: Record<number, ThermostatStatus["hvacStatus"]> = { 0: "OFF", 1: "HEATING", 2: "COOLING" };
+const HVAC: Record<number, ThermostatStatus["hvacStatus"]> = {
+  0: "OFF",
+  1: "HEATING",
+  2: "COOLING",
+};
 
 /** A finite number, or null for anything else (missing characteristic, null, text). */
 function num(v: unknown): number | null {
@@ -82,16 +86,22 @@ function sameAccessory(a: HbService, b: HbService): boolean {
 /** The thermostat service: the one named in the settings, or the only one. */
 export function findThermostat(services: HbService[], settings: HomebridgeSettings): HbService {
   const thermostats = services.filter((s) => s.type === "Thermostat");
+  const names = thermostats.map((s) => s.serviceName).join(", ");
   if (settings.thermostatName) {
     const named = thermostats.find((s) => s.serviceName === settings.thermostatName);
     if (!named) {
-      throw new Error(`No thermostat named "${settings.thermostatName}" in Homebridge (have: ${thermostats.map((s) => s.serviceName).join(", ") || "none"}).`);
+      throw new Error(
+        `No thermostat named "${settings.thermostatName}" in Homebridge (have: ${names || "none"}).`,
+      );
     }
     return named;
   }
-  if (thermostats.length === 0) throw new Error("Homebridge has no thermostat accessory. Is homebridge-nest running?");
+  if (thermostats.length === 0)
+    throw new Error("Homebridge has no thermostat accessory. Is homebridge-nest running?");
   if (thermostats.length > 1) {
-    throw new Error(`Several thermostats in Homebridge; set HOMEBRIDGE_THERMOSTAT_NAME to one of: ${thermostats.map((s) => s.serviceName).join(", ")}`);
+    throw new Error(
+      `Several thermostats in Homebridge; set HOMEBRIDGE_THERMOSTAT_NAME to one of: ${names}`,
+    );
   }
   return thermostats[0]!;
 }
@@ -103,11 +113,18 @@ export function findThermostat(services: HbService[], settings: HomebridgeSettin
  * 3. the only Switch with "eco" in its name anywhere.
  * undefined if none matches; the status then reports Eco as UNKNOWN.
  */
-export function findEcoSwitch(services: HbService[], thermostat: HbService, settings: HomebridgeSettings): HbService | undefined {
+export function findEcoSwitch(
+  services: HbService[],
+  thermostat: HbService,
+  settings: HomebridgeSettings,
+): HbService | undefined {
   const switches = services.filter((s) => s.type === "Switch");
   if (settings.ecoSwitchName) return switches.find((s) => s.serviceName === settings.ecoSwitchName);
   const eco = (s: HbService) => /\beco\b/i.test(s.serviceName);
-  return switches.find((s) => eco(s) && sameAccessory(s, thermostat)) ?? (switches.filter(eco).length === 1 ? switches.find(eco) : undefined);
+  return (
+    switches.find((s) => eco(s) && sameAccessory(s, thermostat)) ??
+    (switches.filter(eco).length === 1 ? switches.find(eco) : undefined)
+  );
 }
 
 /**
@@ -115,11 +132,16 @@ export function findEcoSwitch(services: HbService[], thermostat: HbService, sett
  * accessories can share the name (homebridge-nest's own Home/Away occupancy sensor may be called
  * "Home Occupied" too, and is slower). undefined if there is none; occupancy is then UNKNOWN.
  */
-export function findOccupancySwitch(services: HbService[], settings: HomebridgeSettings): HbService | undefined {
+export function findOccupancySwitch(
+  services: HbService[],
+  settings: HomebridgeSettings,
+): HbService | undefined {
   const name = occupancySwitchName(settings);
   const named = services.filter((s) => s.type === "Switch" && s.serviceName === name);
   if (named.length > 1) {
-    throw new Error(`Several switches named "${name}" in Homebridge; rename one, or set HOMEBRIDGE_OCCUPANCY_SWITCH_NAME.`);
+    throw new Error(
+      `Several switches named "${name}" in Homebridge; rename one, or set HOMEBRIDGE_OCCUPANCY_SWITCH_NAME.`,
+    );
   }
   return named[0];
 }
@@ -146,7 +168,10 @@ export interface HomeServices {
  * the heat setpoint is the lower end of the range. Homebridge only reports connectivity if the
  * accessory has a StatusFault characteristic; without one it is UNKNOWN.
  */
-export function toStatus({ thermostat, eco, occupancy }: HomeServices, now = new Date()): ThermostatStatus {
+export function toStatus(
+  { thermostat, eco, occupancy }: HomeServices,
+  now = new Date(),
+): ThermostatStatus {
   const v = thermostat.values;
   const mode = MODES[Number(v.TargetHeatingCoolingState)] ?? "OFF";
   const target = num(v.TargetTemperature);
@@ -171,7 +196,10 @@ export function toStatus({ thermostat, eco, occupancy }: HomeServices, now = new
   };
 }
 
-/** After a failed login, wait this long before trying again: Homebridge locks a user out after 10 failures. */
+/**
+ * After a failed login, wait this long before trying again: Homebridge locks a user out after 10
+ * failures.
+ */
 export const LOGIN_RETRY_MINUTES = 30;
 
 /**
@@ -197,7 +225,9 @@ export class HomebridgeClient {
   private async login(): Promise<string> {
     if (this.loginBlocked && this.now() < this.loginBlocked.until) {
       const at = new Date(this.loginBlocked.until).toISOString();
-      throw new Error(`${this.loginBlocked.message} (Not trying again before ${at}, to avoid locking the user out.)`);
+      throw new Error(
+        `${this.loginBlocked.message} (Not trying again before ${at}, to avoid locking the user out.)`,
+      );
     }
     try {
       const token = await this.attemptLogin();
@@ -205,7 +235,10 @@ export class HomebridgeClient {
       return token;
     } catch (e) {
       if (e instanceof LoginRejected) {
-        this.loginBlocked = { until: this.now() + LOGIN_RETRY_MINUTES * 60_000, message: e.message };
+        this.loginBlocked = {
+          until: this.now() + LOGIN_RETRY_MINUTES * 60_000,
+          message: e.message,
+        };
       }
       throw e;
     }
@@ -231,7 +264,9 @@ export class HomebridgeClient {
       );
     }
     if (res.status === 401 || res.status === 403) {
-      throw new LoginRejected(`Homebridge rejected the login (${res.status}): check HOMEBRIDGE_USERNAME and HOMEBRIDGE_PASSWORD.`);
+      throw new LoginRejected(
+        `Homebridge rejected the login (${res.status}): check HOMEBRIDGE_USERNAME and HOMEBRIDGE_PASSWORD.`,
+      );
     }
     if (!res.ok) throw new Error(`Homebridge login failed (${res.status}): ${await res.text()}`);
     const body = (await res.json()) as { access_token?: string };
@@ -243,7 +278,11 @@ export class HomebridgeClient {
    * An authenticated API request, returning the parsed JSON response. On a 401 (expired token)
    * it logs in again and retries once.
    */
-  private async request<R>(path: string, init?: { method: string; body: unknown }, retried = false): Promise<R> {
+  private async request<R>(
+    path: string,
+    init?: { method: string; body: unknown },
+    retried = false,
+  ): Promise<R> {
     this.token ??= await this.login();
     let res: Response;
     try {
@@ -261,8 +300,13 @@ export class HomebridgeClient {
     }
     const text = await res.text();
     if (!res.ok) {
-      const hint = res.status === 400 || res.status === 404 ? " Is Homebridge running in insecure mode (-I)? The accessories API needs it." : "";
-      throw new Error(`Homebridge ${init?.method ?? "GET"} ${path} failed (${res.status}): ${text}${hint}`);
+      const hint =
+        res.status === 400 || res.status === 404
+          ? " Is Homebridge running in insecure mode (-I)? The accessories API needs it."
+          : "";
+      throw new Error(
+        `Homebridge ${init?.method ?? "GET"} ${path} failed (${res.status}): ${text}${hint}`,
+      );
     }
     return (text ? JSON.parse(text) : {}) as R;
   }

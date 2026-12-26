@@ -28,7 +28,11 @@ export interface ToolPort {
 /** Tools that change the thermostat. Only the graph's apply and exitEco nodes call these, never the model. */
 export const WRITE_TOOLS = new Set(["set_heat_setpoint", "exit_eco_mode"]);
 /** Tools the model may call while deciding. (resolve_location is only needed once, at startup.) */
-const MODEL_TOOLS = new Set(["get_current_weather", "get_weather_forecast", "get_thermostat_status"]);
+const MODEL_TOOLS = new Set([
+  "get_current_weather",
+  "get_weather_forecast",
+  "get_thermostat_status",
+]);
 
 /**
  * The text of a tool result. The adapter returns either a string or a list of content blocks,
@@ -38,7 +42,9 @@ function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
     return content
-      .map((b) => (typeof b === "string" ? b : b && typeof b === "object" && "text" in b ? String(b.text) : ""))
+      .map((b) =>
+        typeof b === "string" ? b : b && typeof b === "object" && "text" in b ? String(b.text) : "",
+      )
       .join("");
   }
   return JSON.stringify(content);
@@ -50,7 +56,8 @@ export function toolPort(tools: StructuredToolInterface[]): ToolPort {
   return {
     async call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
       const tool = byName.get(name);
-      if (!tool) throw new Error(`MCP tool ${name} not found (have: ${[...byName.keys()].join(", ")})`);
+      if (!tool)
+        throw new Error(`MCP tool ${name} not found (have: ${[...byName.keys()].join(", ")})`);
       // Called directly (not by the model), the adapter throws when the tool reports an error,
       // so errors from the server (Homebridge down, refused setpoint) reach the caller as exceptions.
       const out = await tool.invoke(args);
@@ -74,7 +81,21 @@ export function mcpServerEnv(env: NodeJS.ProcessEnv = process.env): Record<strin
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) {
     // Besides the Homebridge settings: what Node needs to run, on Linux and on Windows.
-    if (v !== undefined && (k.startsWith("HOMEBRIDGE_") || ["PATH", "HOME", "TZ", "NODE_ENV", "SYSTEMROOT", "USERPROFILE", "APPDATA", "TEMP", "TMP"].includes(k.toUpperCase()))) {
+    if (
+      v !== undefined &&
+      (k.startsWith("HOMEBRIDGE_") ||
+        [
+          "PATH",
+          "HOME",
+          "TZ",
+          "NODE_ENV",
+          "SYSTEMROOT",
+          "USERPROFILE",
+          "APPDATA",
+          "TEMP",
+          "TMP",
+        ].includes(k.toUpperCase()))
+    ) {
       out[k] = v;
     }
   }
@@ -120,7 +141,12 @@ export async function resolveLocation(cfg: Config, tools: ToolPort): Promise<Loc
   if (cfg.locationOverride) {
     const { latitude, longitude, timezone } = cfg.locationOverride;
     const coarse = (degrees: number) => Math.round(degrees * 100) / 100;
-    return { latitude: coarse(latitude), longitude: coarse(longitude), timezone, displayName: "(location from locationOverride)" };
+    return {
+      latitude: coarse(latitude),
+      longitude: coarse(longitude),
+      timezone,
+      displayName: "(location from locationOverride)",
+    };
   }
   return tools.call<Location>("resolve_location", cfg.address);
 }

@@ -40,7 +40,12 @@ export const CaseSchema = z.object({
     heatingResponse: z.unknown().optional(),
     temperatureUnit: z.enum(["CELSIUS", "FAHRENHEIT"]).optional(),
     previousDecision: z
-      .object({ minutesAgo: z.number(), offsetCelsius: z.number(), reasoning: z.string(), basedOn: z.unknown() })
+      .object({
+        minutesAgo: z.number(),
+        offsetCelsius: z.number(),
+        reasoning: z.string(),
+        basedOn: z.unknown(),
+      })
       .optional(),
   }),
 });
@@ -84,7 +89,9 @@ export function toSituation(c: EvalCase, location: Location): Situation {
     thermostat: c.situation.thermostat,
     currentWeather: c.situation.currentWeather,
     forecast: c.situation.forecast,
-    ...(c.situation.heatingResponse !== undefined && { heatingResponse: c.situation.heatingResponse as Situation["heatingResponse"] }),
+    ...(c.situation.heatingResponse !== undefined && {
+      heatingResponse: c.situation.heatingResponse as Situation["heatingResponse"],
+    }),
     ...(c.situation.temperatureUnit && { temperatureUnit: c.situation.temperatureUnit }),
     ...(c.situation.previousDecision && { previousDecision: c.situation.previousDecision }),
   };
@@ -105,7 +112,11 @@ export function caseSituation(logged: Record<string, unknown>): EvalCase["situat
  * the request is the same as in production, but answering from the case's data. The real ones
  * would return today's weather, not the case's. Each call is recorded in `calls`.
  */
-export function caseTools(definitions: StructuredToolInterface[], s: EvalCase["situation"], calls: string[]): ToolPort {
+export function caseTools(
+  definitions: StructuredToolInterface[],
+  s: EvalCase["situation"],
+  calls: string[],
+): ToolPort {
   const data: Record<string, unknown> = {
     get_thermostat_status: s.thermostat,
     get_current_weather: s.currentWeather,
@@ -115,7 +126,11 @@ export function caseTools(definitions: StructuredToolInterface[], s: EvalCase["s
     tool(
       async (args: unknown) => {
         calls.push(d.name);
-        return JSON.stringify(data[d.name] ?? { error: `${d.name} has no data in this eval case` }, null, 2);
+        return JSON.stringify(
+          data[d.name] ?? { error: `${d.name} has no data in this eval case` },
+          null,
+          2,
+        );
       },
       // The adapter's schema is the MCP tool's JSON schema; tool() accepts that as it is.
       { name: d.name, description: d.description, schema: d.schema as Record<string, unknown> },
@@ -146,7 +161,10 @@ export function offsets(r: CaseResult): number[] {
 }
 
 export function inRange(offset: number, expect: EvalCase["expect"]): boolean {
-  return (expect?.min === undefined || offset >= expect.min) && (expect?.max === undefined || offset <= expect.max);
+  return (
+    (expect?.min === undefined || offset >= expect.min) &&
+    (expect?.max === undefined || offset <= expect.max)
+  );
 }
 
 /** The middle answer (for an even number, the mean of the two middle ones); NaN without answers. */
@@ -186,15 +204,31 @@ export function summarize(r: CaseResult): Summary {
   const xs = offsets(r);
   const errors = r.runs.length - xs.length;
   const hits = r.expect ? xs.filter((x) => inRange(x, r.expect)).length : undefined;
-  const status: Status = errors || (hits !== undefined && hits < xs.length) ? "fail" : new Set(xs).size > 1 ? "varies" : "ok";
-  return { status, answers: distribution(xs), median: median(xs), errors, ...(hits !== undefined && { inRange: hits }) };
+  const status: Status =
+    errors || (hits !== undefined && hits < xs.length)
+      ? "fail"
+      : new Set(xs).size > 1
+        ? "varies"
+        : "ok";
+  return {
+    status,
+    answers: distribution(xs),
+    median: median(xs),
+    errors,
+    ...(hits !== undefined && { inRange: hits }),
+  };
 }
 
 /** The expected range in words, e.g. "+0.5 to +1", "at most ±0". */
 export function describeExpect(e: EvalCase["expect"]): string {
   if (!e || (e.min === undefined && e.max === undefined)) return "no expectation";
-  if (e.min !== undefined && e.max !== undefined) return e.min === e.max ? `expected ${signed(e.min)}` : `expected ${signed(e.min)} to ${signed(e.max)}`;
-  return e.min !== undefined ? `expected at least ${signed(e.min)}` : `expected at most ${signed(e.max!)}`;
+  if (e.min !== undefined && e.max !== undefined)
+    return e.min === e.max
+      ? `expected ${signed(e.min)}`
+      : `expected ${signed(e.min)} to ${signed(e.max)}`;
+  return e.min !== undefined
+    ? `expected at least ${signed(e.min)}`
+    : `expected at most ${signed(e.max!)}`;
 }
 
 export interface CheckResult {
@@ -211,10 +245,12 @@ export function runCheck(check: Check, results: CaseResult[]): CheckResult {
   const find = (name: string) => results.find((r) => r.name === name);
   const ra = find(check.a);
   const rb = find(check.b);
-  if (!ra || !rb) return { check, pass: true, skipped: `not run: ${!ra ? check.a : check.b}`, a: NaN, b: NaN };
+  if (!ra || !rb)
+    return { check, pass: true, skipped: `not run: ${!ra ? check.a : check.b}`, a: NaN, b: NaN };
   const a = median(offsets(ra));
   const b = median(offsets(rb));
-  if (Number.isNaN(a) || Number.isNaN(b)) return { check, pass: false, skipped: "no answers", a, b };
+  if (Number.isNaN(a) || Number.isNaN(b))
+    return { check, pass: false, skipped: "no answers", a, b };
   return { check, pass: check.kind === "same" ? a === b : b >= a, a, b };
 }
 
@@ -245,7 +281,13 @@ const PRICES: Record<string, { input: number; cacheRead: number; output: number 
 /** Writing to the 1-hour cache, which decider.ts uses, costs twice the input price. */
 const CACHE_WRITE_FACTOR = 2;
 
-export const NO_USAGE: Usage = { calls: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 };
+export const NO_USAGE: Usage = {
+  calls: 0,
+  inputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  outputTokens: 0,
+};
 
 export function addUsage(a: Usage, b: Usage): Usage {
   return {
@@ -271,7 +313,9 @@ export function describeUsage(u: Usage, model: string): string {
   return (
     `${n(u.calls)} API calls, ${n(u.inputTokens)} input tokens (${n(u.cacheReadTokens)} read from the cache, ` +
     `${n(u.cacheWriteTokens)} written to it) + ${n(u.outputTokens)} output tokens, ` +
-    (cost === undefined ? `cost unknown (no price for ${model} in eval/lib.ts)` : `about $${cost.toFixed(2)}`)
+    (cost === undefined
+      ? `cost unknown (no price for ${model} in eval/lib.ts)`
+      : `about $${cost.toFixed(2)}`)
   );
 }
 
@@ -284,7 +328,9 @@ export function changesSince(prev: Report, cur: Report): string[] {
     const before = summarize({ ...p, expect: c.expect });
     const now = summarize(c);
     if (before.answers !== now.answers || before.status !== now.status) {
-      lines.push(`${c.name}: ${before.answers || "no answers"} (${before.status}) → ${now.answers || "no answers"} (${now.status})`);
+      lines.push(
+        `${c.name}: ${before.answers || "no answers"} (${before.status}) → ${now.answers || "no answers"} (${now.status})`,
+      );
     }
   }
   return lines;

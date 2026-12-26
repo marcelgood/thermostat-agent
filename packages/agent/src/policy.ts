@@ -11,7 +11,14 @@
  */
 import type { Config } from "./config.js";
 import { isWithinSchedule, localTime } from "./schedule.js";
-import { addOffset, formatTemperature, MIN_CHANGE, roundToStep, roundWithin, type TemperatureUnit } from "./units.js";
+import {
+  addOffset,
+  formatTemperature,
+  MIN_CHANGE,
+  roundToStep,
+  roundWithin,
+  type TemperatureUnit,
+} from "./units.js";
 
 /**
  * Setpoints closer than this count as the same. Half a Nest step: it absorbs rounding in the
@@ -29,9 +36,16 @@ export function sameSetpoint(a: number, b: number): boolean {
  * With no reference yet (the first run), nothing counts as a manual change. The baseline is
  * compared as the thermostat would show it, rounded to its steps.
  */
-export function isManualOverride(current: number, lastAgentSetpoint: number | null, baseline: number, unit: TemperatureUnit = "CELSIUS"): boolean {
+export function isManualOverride(
+  current: number,
+  lastAgentSetpoint: number | null,
+  baseline: number,
+  unit: TemperatureUnit = "CELSIUS",
+): boolean {
   if (lastAgentSetpoint === null) return false;
-  return !sameSetpoint(current, lastAgentSetpoint) && !sameSetpoint(current, roundToStep(baseline, unit));
+  return (
+    !sameSetpoint(current, lastAgentSetpoint) && !sameSetpoint(current, roundToStep(baseline, unit))
+  );
 }
 
 /** The parts of the thermostat status that gate() looks at. */
@@ -74,14 +88,21 @@ export function gate(
   // Before the mode checks: in Eco the Nest may report its mode differently.
   if (status.eco === "MANUAL_ECO") {
     if (!inSchedule) return { paused: true, reason: "outside the schedule" };
-    if (status.occupancy === "OCCUPIED") return { paused: true, exitEco: true, reason: "somebody is home: turning Eco off" };
+    if (status.occupancy === "OCCUPIED")
+      return { paused: true, exitEco: true, reason: "somebody is home: turning Eco off" };
     return { paused: true, reason: "thermostat is in Eco mode (occupancy unknown, so left on)" };
   }
   if (status.mode === "OFF") return { paused: true, reason: "thermostat is off" };
-  if (status.mode !== "HEAT") return { paused: true, reason: `thermostat is in ${status.mode} mode (only HEAT is handled)` };
-  if (status.heatSetpointCelsius === null) return { paused: true, reason: "thermostat reports no heat setpoint" };
+  if (status.mode !== "HEAT")
+    return { paused: true, reason: `thermostat is in ${status.mode} mode (only HEAT is handled)` };
+  if (status.heatSetpointCelsius === null)
+    return { paused: true, reason: "thermostat reports no heat setpoint" };
   if (!inSchedule) return { paused: true, reason: "outside the schedule" };
-  if (holdUntil && now < new Date(holdUntil)) return { paused: true, reason: `manual change, holding until ${localTime(new Date(holdUntil), timeZone).label}` };
+  if (holdUntil && now < new Date(holdUntil))
+    return {
+      paused: true,
+      reason: `manual change, holding until ${localTime(new Date(holdUntil), timeZone).label}`,
+    };
   return { paused: false };
 }
 
@@ -147,17 +168,34 @@ export type GuardResult =
  */
 export function guard(
   input: GuardInput,
-  cfg: Pick<Config, "baselineCelsius" | "maxOffsetCelsius" | "minCelsius" | "maxCelsius" | "minChangeIntervalMinutes">,
+  cfg: Pick<
+    Config,
+    | "baselineCelsius"
+    | "maxOffsetCelsius"
+    | "minCelsius"
+    | "maxCelsius"
+    | "minChangeIntervalMinutes"
+  >,
 ): GuardResult {
   const unit = input.unit ?? "CELSIUS";
   const show = (celsius: number) => formatTemperature(celsius, unit);
   const offset = Number.isFinite(input.offsetCelsius) ? input.offsetCelsius : 0;
   const clampedOffset = Math.max(-cfg.maxOffsetCelsius, Math.min(cfg.maxOffsetCelsius, offset));
-  const raw = Math.max(cfg.minCelsius, Math.min(cfg.maxCelsius, addOffset(cfg.baselineCelsius, clampedOffset, unit)));
+  const raw = Math.max(
+    cfg.minCelsius,
+    Math.min(cfg.maxCelsius, addOffset(cfg.baselineCelsius, clampedOffset, unit)),
+  );
   const target = roundWithin(raw, cfg.minCelsius, cfg.maxCelsius, unit);
   // Hysteresis: ignore changes smaller than one Nest step.
   if (Math.abs(target - input.currentCelsius) < MIN_CHANGE[unit]) {
-    return { action: "keep", targetCelsius: target, reason: unit === "FAHRENHEIT" ? `target ${show(target)} is what is set now` : `target ${show(target)} is within 0.5 °C of the current ${show(input.currentCelsius)}` };
+    return {
+      action: "keep",
+      targetCelsius: target,
+      reason:
+        unit === "FAHRENHEIT"
+          ? `target ${show(target)} is what is set now`
+          : `target ${show(target)} is within 0.5 °C of the current ${show(input.currentCelsius)}`,
+    };
   }
   // Rate limit: at most one change per minChangeIntervalMinutes, give or take RATE_LIMIT_SLACK_MINUTES.
   if (input.lastChangeAt) {
@@ -170,11 +208,17 @@ export function guard(
         // "last change 40 min ago, less than 40 min"), whatever the slack.
         // Names the target, or the headline ("kept 21 °C") and the model's reasoning (which
         // argues for the target) seem to contradict each other.
-        reason: `would be ${show(target)}, but the last change was ${Math.floor(minutesSince)} min ago, less than ${cfg.minChangeIntervalMinutes} min`,
+        reason:
+          `would be ${show(target)}, but the last change was ${Math.floor(minutesSince)} min ago, ` +
+          `less than ${cfg.minChangeIntervalMinutes} min`,
       };
     }
   }
-  return { action: "set", targetCelsius: target, reason: `${show(input.currentCelsius)} → ${show(target)}` };
+  return {
+    action: "set",
+    targetCelsius: target,
+    reason: `${show(input.currentCelsius)} → ${show(target)}`,
+  };
 }
 
 /**
@@ -255,7 +299,13 @@ export function step(x: number, size: number, anchor = 0): number {
  * The rest have no threshold in the prompt: cloud in 25 % steps, precipitation in bands,
  * day/night, indoor temperature 0.5 °C, indoor humidity 10 %.
  */
-export function inputsKey({ weather: w, indoorCelsius, indoorHumidityPercent, setpointCelsius, baselineCelsius }: HashInputs): string {
+export function inputsKey({
+  weather: w,
+  indoorCelsius,
+  indoorHumidityPercent,
+  setpointCelsius,
+  baselineCelsius,
+}: HashInputs): string {
   const warmRoom =
     indoorCelsius !== null &&
     setpointCelsius !== null &&

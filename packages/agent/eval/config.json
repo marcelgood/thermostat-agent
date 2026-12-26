@@ -1,6 +1,10 @@
 {
   "address": { "postalCode": "97204", "country": "US" },
-  "locationOverride": { "latitude": 45.52, "longitude": -122.68, "timezone": "America/Los_Angeles" },
+  "locationOverride": {
+    "latitude": 45.52,
+    "longitude": -122.68,
+    "timezone": "America/Los_Angeles"
+  },
   "baselineCelsius": 20.5,
   "maxOffsetCelsius": 1.5,
   "minCelsius": 18,

@@ -44,13 +44,18 @@ async function main(): Promise<void> {
   const config = loadConfig(configFile);
   if (args.has("--dry-run")) config.dryRun = true;
   if (args.has("--live")) config.dryRun = false;
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error("Set ANTHROPIC_API_KEY in .env (see .env.example).");
+  if (!process.env.ANTHROPIC_API_KEY)
+    throw new Error("Set ANTHROPIC_API_KEY in .env (see .env.example).");
 
   const mcp = await connectMcp();
   const location = await resolveLocation(config, mcp.port);
   // Status lines go to stderr; stdout carries only the tick reports.
-  console.error(`Location: ${location.displayName} (${location.latitude.toFixed(2)}, ${location.longitude.toFixed(2)}), ${location.timezone}`);
-  console.error(`Mode: ${config.dryRun ? "dry run (no changes)" : "live"}, model ${config.model}, every ${config.intervalMinutes} min`);
+  console.error(
+    `Location: ${location.displayName} (${location.latitude.toFixed(2)}, ${location.longitude.toFixed(2)}), ${location.timezone}`,
+  );
+  console.error(
+    `Mode: ${config.dryRun ? "dry run (no changes)" : "live"}, model ${config.model}, every ${config.intervalMinutes} min`,
+  );
 
   mkdirSync(dataDir, { recursive: true });
   const checkpointer = SqliteSaver.fromConnString(checkpointFile);
@@ -74,7 +79,10 @@ async function main(): Promise<void> {
   // A first tick now, then on the clock: every intervalMinutes from the top of the hour
   // (:00, :20, :40 for 20). noOverlap skips a tick if the previous one is still running.
   await tick(graph, heating);
-  const task = cron.schedule(`*/${config.intervalMinutes} * * * *`, () => tick(graph, heating), { noOverlap: true, name: "thermostat-tick" });
+  const task = cron.schedule(`*/${config.intervalMinutes} * * * *`, () => tick(graph, heating), {
+    noOverlap: true,
+    name: "thermostat-tick",
+  });
   // Stop cleanly on Ctrl-C and on `docker stop`, so the MCP server process ends too.
   const stop = async () => {
     await task.stop();

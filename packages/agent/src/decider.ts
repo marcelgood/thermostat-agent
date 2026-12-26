@@ -6,7 +6,13 @@
  * (graph.test.ts) and check the real one's requests without calling the API (decider.test.ts).
  */
 import { ChatAnthropic } from "@langchain/anthropic";
-import { AIMessage, createAgent, providerStrategy, SystemMessage, type BaseMessage } from "langchain";
+import {
+  AIMessage,
+  createAgent,
+  providerStrategy,
+  SystemMessage,
+  type BaseMessage,
+} from "langchain";
 import { z } from "zod";
 import type { Config } from "./config.js";
 import type { HeatingResponse } from "./heating.js";
@@ -26,7 +32,16 @@ export const DecisionSchema = z.object({
   factors: z
     .array(
       z.object({
-        factor: z.enum(["wind", "rain", "overcast", "sun", "outdoor_temperature", "indoor", "forecast", "night"]),
+        factor: z.enum([
+          "wind",
+          "rain",
+          "overcast",
+          "sun",
+          "outdoor_temperature",
+          "indoor",
+          "forecast",
+          "night",
+        ]),
         effectCelsius: z.number().describe("This factor's share of the offset in °C"),
       }),
     )
@@ -88,7 +103,10 @@ export type Decider = (situation: Situation) => Promise<Decision>;
 export function claudeDecider(
   cfg: Config,
   tools: ToolPort,
-  opts: { createClient?: ChatAnthropicFields["createClient"]; onUsage?: (usage: Usage) => void } = {},
+  opts: {
+    createClient?: ChatAnthropicFields["createClient"];
+    onUsage?: (usage: Usage) => void;
+  } = {},
 ): Decider {
   const model = new ChatAnthropic({
     model: cfg.model,
@@ -115,7 +133,12 @@ export function claudeDecider(
       const cached = new SystemMessage({
         content: [{ type: "text", text: prompt, cache_control: { type: "ephemeral", ttl: "1h" } }],
       });
-      agent = createAgent({ model, tools: tools.readTools(), systemPrompt: cached, responseFormat: providerStrategy(DecisionSchema) });
+      agent = createAgent({
+        model,
+        tools: tools.readTools(),
+        systemPrompt: cached,
+        responseFormat: providerStrategy(DecisionSchema),
+      });
       agents.set(prompt, agent);
     }
     return agent;

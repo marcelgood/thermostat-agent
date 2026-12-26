@@ -6,15 +6,50 @@ import type { Decision, Situation } from "../src/decider.js";
 import { buildGraph, runTick, type ThermostatStatus } from "../src/graph.js";
 import type { ToolPort } from "../src/tools.js";
 
-const location = { latitude: 45.52, longitude: -122.68, timezone: "America/Los_Angeles", displayName: "Portland" };
-const baseConfig = ConfigSchema.parse({ address: { postalCode: "97204", country: "US" }, dryRun: false });
-const calm = { temperatureCelsius: 12, apparentTemperatureCelsius: 11, precipitationMm: 0, cloudCoverPercent: 20, windSpeedKmh: 5, windGustsKmh: 10, shortwaveRadiationWm2: 200, isDay: true };
-const stormy = { ...calm, windSpeedKmh: 35, windGustsKmh: 60, precipitationMm: 2.5, cloudCoverPercent: 100, shortwaveRadiationWm2: 20 };
+const location = {
+  latitude: 45.52,
+  longitude: -122.68,
+  timezone: "America/Los_Angeles",
+  displayName: "Portland",
+};
+const baseConfig = ConfigSchema.parse({
+  address: { postalCode: "97204", country: "US" },
+  dryRun: false,
+});
+const calm = {
+  temperatureCelsius: 12,
+  apparentTemperatureCelsius: 11,
+  precipitationMm: 0,
+  cloudCoverPercent: 20,
+  windSpeedKmh: 5,
+  windGustsKmh: 10,
+  shortwaveRadiationWm2: 200,
+  isDay: true,
+};
+const stormy = {
+  ...calm,
+  windSpeedKmh: 35,
+  windGustsKmh: 60,
+  precipitationMm: 2.5,
+  cloudCoverPercent: 100,
+  shortwaveRadiationWm2: 20,
+};
 
 /** A fake MCP server: a thermostat whose setpoint the agent (or a "person") can change. */
 function fakeHome() {
   const home = {
-    thermostat: { deviceId: "t1", displayName: "Living Room", connectivity: "ONLINE", mode: "HEAT", eco: "OFF", occupancy: "OCCUPIED", heatSetpointCelsius: 20.5, ambientCelsius: 20.3, humidityPercent: 45, hvacStatus: "OFF" } as ThermostatStatus,
+    thermostat: {
+      deviceId: "t1",
+      displayName: "Living Room",
+      connectivity: "ONLINE",
+      mode: "HEAT",
+      eco: "OFF",
+      occupancy: "OCCUPIED",
+      heatSetpointCelsius: 20.5,
+      ambientCelsius: 20.3,
+      humidityPercent: 45,
+      hvacStatus: "OFF",
+    } as ThermostatStatus,
     weather: calm as Record<string, unknown>,
     calls: [] as string[],
     sets: [] as number[],
@@ -35,7 +70,12 @@ function fakeHome() {
       if (name === "exit_eco_mode") {
         if (home.thermostat.occupancy === "UNOCCUPIED") throw new Error("Refused: nobody is home.");
         const ecoWasOn = home.thermostat.eco === "MANUAL_ECO";
-        if (ecoWasOn) home.thermostat = { ...home.thermostat, eco: "OFF", heatSetpointCelsius: home.afterEcoCelsius };
+        if (ecoWasOn)
+          home.thermostat = {
+            ...home.thermostat,
+            eco: "OFF",
+            heatSetpointCelsius: home.afterEcoCelsius,
+          };
         return { ecoWasOn } as T;
       }
       throw new Error(`unexpected tool ${name}`);
@@ -67,7 +107,13 @@ describe("tick graph", () => {
   let f: ReturnType<typeof fakeHome>;
   let d: ReturnType<typeof fakeDecider>;
   const graph = (config = baseConfig) =>
-    buildGraph({ config, location, tools: f.tools, decide: d.decide, checkpointer: new MemorySaver() });
+    buildGraph({
+      config,
+      location,
+      tools: f.tools,
+      decide: d.decide,
+      checkpointer: new MemorySaver(),
+    });
 
   beforeEach(() => {
     f = fakeHome();
@@ -109,7 +155,11 @@ describe("tick graph", () => {
 
   it("follows a thermostat in °F: whole degrees, and no step mistaken for a manual change", async () => {
     // The baseline, 20.5 °C, is 69 °F (20.6 °C) on this thermostat.
-    f.home.thermostat = { ...f.home.thermostat, temperatureUnit: "FAHRENHEIT", heatSetpointCelsius: 20.6 };
+    f.home.thermostat = {
+      ...f.home.thermostat,
+      temperatureUnit: "FAHRENHEIT",
+      heatSetpointCelsius: 20.6,
+    };
     f.home.weather = stormy;
     const g = graph();
     const first = await runTick(g, at("12:00"));
@@ -210,7 +260,9 @@ describe("tick graph", () => {
     expect(f.home.sets).toEqual([21.5]);
 
     f.home.thermostat.mode = "OFF"; // paused for another reason meanwhile
-    expect(describeTick(await runTick(g, at("14:20")))).toContain("\n  Holding a manual change until Wed 15:20");
+    expect(describeTick(await runTick(g, at("14:20")))).toContain(
+      "\n  Holding a manual change until Wed 15:20",
+    );
     f.home.thermostat.mode = "HEAT";
 
     const resumed = await runTick(g, at("15:21"));
@@ -246,7 +298,10 @@ describe("tick graph", () => {
     await runTick(g, at("12:00")); // 21.5, still on the thermostat
     f.home.weather = calm; // the model now wants 20.5
     const s = await runTick(g, at("12:20"));
-    expect(s.tick.guard).toMatchObject({ action: "keep", reason: expect.stringContaining("the last change was 20 min ago") });
+    expect(s.tick.guard).toMatchObject({
+      action: "keep",
+      reason: expect.stringContaining("the last change was 20 min ago"),
+    });
     expect(f.home.sets).toEqual([21.5]);
   });
 
@@ -273,7 +328,10 @@ describe("tick graph", () => {
       const g = graph();
       await raisedThenLeft(g);
       const left = await runTick(g, at("12:20")); // the rate limit (40 min) doesn't hold it back
-      expect(left.tick).toMatchObject({ paused: "nobody is home", applied: { celsius: 20.5, dryRun: false } });
+      expect(left.tick).toMatchObject({
+        paused: "nobody is home",
+        applied: { celsius: 20.5, dryRun: false },
+      });
       expect(f.home.sets).toEqual([21.5, 20.5]);
       expect(d.seen).toHaveLength(1); // the model isn't asked
 
@@ -301,7 +359,11 @@ describe("tick graph", () => {
     it("leaves a setpoint below the baseline alone", async () => {
       const g = graph();
       await runTick(g, at("12:00"));
-      f.home.thermostat = { ...f.home.thermostat, occupancy: "UNOCCUPIED", heatSetpointCelsius: 19 };
+      f.home.thermostat = {
+        ...f.home.thermostat,
+        occupancy: "UNOCCUPIED",
+        heatSetpointCelsius: 19,
+      };
       expect((await runTick(g, at("12:20"))).tick.applied).toBeUndefined();
       expect(f.home.sets).toEqual([]);
     });
@@ -335,7 +397,13 @@ describe("tick graph", () => {
         if (fail && name === "set_heat_setpoint") throw new Error("Homebridge unreachable");
         return f.tools.call(name, args);
       };
-      const g = buildGraph({ config: baseConfig, location, tools: { ...f.tools, call }, decide: d.decide, checkpointer: new MemorySaver() });
+      const g = buildGraph({
+        config: baseConfig,
+        location,
+        tools: { ...f.tools, call },
+        decide: d.decide,
+        checkpointer: new MemorySaver(),
+      });
       await raisedThenLeft(g);
       fail = true;
       await expect(runTick(g, at("12:20"))).rejects.toThrow("Homebridge unreachable");
@@ -357,7 +425,8 @@ describe("tick graph", () => {
 
   describe("occupancy and Eco", () => {
     /** The Nest's own presence sensing (motion near it): Eco at 16 °C. */
-    const nestGoesEco = () => (f.home.thermostat = { ...f.home.thermostat, eco: "MANUAL_ECO", heatSetpointCelsius: 16 });
+    const nestGoesEco = () =>
+      (f.home.thermostat = { ...f.home.thermostat, eco: "MANUAL_ECO", heatSetpointCelsius: 16 });
 
     it("pauses without reading the weather when nobody is home", async () => {
       f.home.thermostat.occupancy = "UNOCCUPIED";
@@ -396,7 +465,12 @@ describe("tick graph", () => {
       nestGoesEco();
       expect((await runTick(g, at("12:20"))).lastAgentSetpoint).toBeNull();
       // Somebody walks past the Nest: it leaves Eco by itself, back at a setpoint of its own.
-      f.home.thermostat = { ...f.home.thermostat, occupancy: "OCCUPIED", eco: "OFF", heatSetpointCelsius: 22 };
+      f.home.thermostat = {
+        ...f.home.thermostat,
+        occupancy: "OCCUPIED",
+        eco: "OFF",
+        heatSetpointCelsius: 22,
+      };
       const back = await runTick(g, at("12:40"));
       expect(back.tick.manualOverride).toBeUndefined();
       expect(back.holdUntil).toBeNull();

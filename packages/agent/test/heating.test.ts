@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { GraphState } from "../src/graph.js";
-import { HeatingHistory, findRuns, heatingResponse, sampleFromRecord, type Run, type Sample } from "../src/heating.js";
+import {
+  HeatingHistory,
+  findRuns,
+  heatingResponse,
+  sampleFromRecord,
+  type Run,
+  type Sample,
+} from "../src/heating.js";
 import { tickRecord } from "../src/log.js";
 
 const T0 = Date.parse("2026-12-23T00:00:00Z");
@@ -21,7 +28,12 @@ function ticks(startMin: number, pattern: string, indoor: number[], outdoor?: nu
 
 /** Seven hours of heating off at 19 °C, then a morning warm-up: 19.5 at 1 h, 20 at 2 h 40 min. */
 const night = ticks(0, ".".repeat(21), Array(21).fill(19));
-const morning = ticks(420, "HHHHHHHHHH.", [19, 19, 19, 19.5, 19.5, 19.5, 19.5, 19.5, 20, 20, 20], 4);
+const morning = ticks(
+  420,
+  "HHHHHHHHHH.",
+  [19, 19, 19, 19.5, 19.5, 19.5, 19.5, 19.5, 20, 20, 20],
+  4,
+);
 
 describe("findRuns", () => {
   it("measures a warm-up between the ticks where the reading goes up", () => {
@@ -34,7 +46,11 @@ describe("findRuns", () => {
   });
   it("counts a run soon after the last one as the house being warm", () => {
     const earlier = ticks(300, "HH..", [19, 19, 19, 19]); // heating 2 hours before the morning run
-    const runs = findRuns([...night.slice(0, 15), ...earlier, ...morning.map((s) => ({ ...s }))].sort((a, b) => a.at - b.at));
+    const runs = findRuns(
+      [...night.slice(0, 15), ...earlier, ...morning.map((s) => ({ ...s }))].sort(
+        (a, b) => a.at - b.at,
+      ),
+    );
     expect(runs.at(-1)!.afterLongOff).toBe(false);
   });
   it("needs two steps up", () => {
@@ -61,7 +77,12 @@ describe("heatingResponse", () => {
   it("needs two runs in a group", () => {
     expect(heatingResponse([run(1, 3)], now)).toBeUndefined();
     expect(heatingResponse([run(1, 3), run(2, 3), run(1, 1, false)], now)).toEqual({
-      afterLongOff: { hoursPerDegree: 3, runs: 2, lastRun: new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10), outdoorCelsius: 5 },
+      afterLongOff: {
+        hoursPerDegree: 3,
+        runs: 2,
+        lastRun: new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10),
+        outdoorCelsius: 5,
+      },
     });
   });
   it("weighs recent runs more, so it follows a change in the equipment", () => {
@@ -71,31 +92,76 @@ describe("heatingResponse", () => {
     expect(r.afterLongOff!.hoursPerDegree).toBeLessThan(2.4);
   });
   it("ignores runs older than 6 months and before heatingChangedOn", () => {
-    expect(heatingResponse([run(200, 4), run(190, 4), run(2, 2), run(1, 2)], now)!.afterLongOff).toMatchObject({ hoursPerDegree: 2, runs: 2 });
+    expect(
+      heatingResponse([run(200, 4), run(190, 4), run(2, 2), run(1, 2)], now)!.afterLongOff,
+    ).toMatchObject({ hoursPerDegree: 2, runs: 2 });
     const changedOn = new Date(now.getTime() - 3 * 86_400_000).toISOString().slice(0, 10);
-    expect(heatingResponse([run(10, 4), run(9, 4), run(2, 2), run(1, 2)], now, changedOn)!.afterLongOff).toMatchObject({ hoursPerDegree: 2, runs: 2 });
+    expect(
+      heatingResponse([run(10, 4), run(9, 4), run(2, 2), run(1, 2)], now, changedOn)!.afterLongOff,
+    ).toMatchObject({ hoursPerDegree: 2, runs: 2 });
   });
 });
 
 describe("HeatingHistory", () => {
   /** A decision-log record as log.ts writes it, so a renamed field breaks this test. */
   const record = (s: Sample) => {
-    const status = { deviceId: "t", displayName: "x", connectivity: "ONLINE", mode: "HEAT", eco: "OFF", occupancy: "OCCUPIED", heatSetpointCelsius: 21, ambientCelsius: s.indoorCelsius, humidityPercent: 48, hvacStatus: s.hvac };
-    const weather = s.outdoorCelsius === undefined ? undefined : { temperatureCelsius: s.outdoorCelsius, apparentTemperatureCelsius: 0, precipitationMm: 0, cloudCoverPercent: 0, windSpeedKmh: 0, windGustsKmh: 0, shortwaveRadiationWm2: 0, isDay: true };
-    const state = { lastAgentSetpoint: 21, lastChangeAt: null, holdUntil: null, lastDecision: null, tick: { now: new Date(s.at).toISOString(), status, ...(weather && { weather }) } } as GraphState;
+    const status = {
+      deviceId: "t",
+      displayName: "x",
+      connectivity: "ONLINE",
+      mode: "HEAT",
+      eco: "OFF",
+      occupancy: "OCCUPIED",
+      heatSetpointCelsius: 21,
+      ambientCelsius: s.indoorCelsius,
+      humidityPercent: 48,
+      hvacStatus: s.hvac,
+    };
+    const weather =
+      s.outdoorCelsius === undefined
+        ? undefined
+        : {
+            temperatureCelsius: s.outdoorCelsius,
+            apparentTemperatureCelsius: 0,
+            precipitationMm: 0,
+            cloudCoverPercent: 0,
+            windSpeedKmh: 0,
+            windGustsKmh: 0,
+            shortwaveRadiationWm2: 0,
+            isDay: true,
+          };
+    const state = {
+      lastAgentSetpoint: 21,
+      lastChangeAt: null,
+      holdUntil: null,
+      lastDecision: null,
+      tick: { now: new Date(s.at).toISOString(), status, ...(weather && { weather }) },
+    } as GraphState;
     return JSON.parse(JSON.stringify(tickRecord(state)));
   };
 
   it("reads samples from the decision log's records", () => {
     expect(sampleFromRecord(record(morning[0]!))).toEqual(morning[0]);
-    expect(sampleFromRecord({ at: "2026-12-23T00:00:00Z", outcome: "error", error: "fetch failed" })).toBeNull();
+    expect(
+      sampleFromRecord({ at: "2026-12-23T00:00:00Z", outcome: "error", error: "fetch failed" }),
+    ).toBeNull();
   });
   it("learns each run as its last tick is logged, the same as reading the whole log", () => {
     const h = new HeatingHistory();
-    const series = [...night, ...morning, ...ticks(640, ".".repeat(10), Array(10).fill(20)), ...night.map((s) => ({ ...s, at: s.at + 86_400_000 })), ...morning.map((s) => ({ ...s, at: s.at + 86_400_000 }))];
+    const series = [
+      ...night,
+      ...morning,
+      ...ticks(640, ".".repeat(10), Array(10).fill(20)),
+      ...night.map((s) => ({ ...s, at: s.at + 86_400_000 })),
+      ...morning.map((s) => ({ ...s, at: s.at + 86_400_000 })),
+    ];
     for (const s of series) h.add(record(s));
     expect(h.measuredRuns()).toEqual(findRuns(series));
     expect(h.measuredRuns()).toHaveLength(2);
-    expect(h.response(new Date(T0 + 2 * 86_400_000))?.afterLongOff).toMatchObject({ hoursPerDegree: 3.3, runs: 2, outdoorCelsius: 4 });
+    expect(h.response(new Date(T0 + 2 * 86_400_000))?.afterLongOff).toMatchObject({
+      hoursPerDegree: 3.3,
+      runs: 2,
+      outdoorCelsius: 4,
+    });
   });
 });

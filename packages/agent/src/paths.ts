@@ -12,7 +12,8 @@ export const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 /** Runtime data (gitignored; a volume in Docker). */
 export const dataDir = join(repoRoot, "data");
 /** The settings file; SMART_THERMOSTAT_CONFIG can point elsewhere. */
-export const configFile = process.env.SMART_THERMOSTAT_CONFIG ?? join(repoRoot, "config", "config.json");
+export const configFile =
+  process.env.SMART_THERMOSTAT_CONFIG ?? join(repoRoot, "config", "config.json");
 /** The LangGraph checkpoint database: the state kept between ticks (graph.ts). */
 export const checkpointFile = join(dataDir, "agent.sqlite");
 /** One JSON line per tick (log.ts). */

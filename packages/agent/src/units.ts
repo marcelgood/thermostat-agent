@@ -7,7 +7,8 @@ export type TemperatureUnit = "CELSIUS" | "FAHRENHEIT";
 
 export const toFahrenheit = (celsius: number) => (celsius * 9) / 5 + 32;
 /** To 0.1 °C, the precision Homebridge takes; it is enough to tell whole °F apart. */
-export const fromFahrenheit = (fahrenheit: number) => Math.round((((fahrenheit - 32) * 5) / 9) * 10) / 10;
+export const fromFahrenheit = (fahrenheit: number) =>
+  Math.round((((fahrenheit - 32) * 5) / 9) * 10) / 10;
 
 /**
  * A change smaller than this isn't a whole step (°C). For °F it is well below 1 °F (0.56 °C),
@@ -17,7 +18,9 @@ export const MIN_CHANGE: Record<TemperatureUnit, number> = { CELSIUS: 0.5, FAHRE
 
 /** The nearest setpoint the thermostat can show, in °C: a multiple of 0.5 °C, or a whole °F. */
 export function roundToStep(celsius: number, unit: TemperatureUnit): number {
-  return unit === "FAHRENHEIT" ? fromFahrenheit(Math.round(toFahrenheit(celsius))) : Math.round(celsius * 2) / 2;
+  return unit === "FAHRENHEIT"
+    ? fromFahrenheit(Math.round(toFahrenheit(celsius)))
+    : Math.round(celsius * 2) / 2;
 }
 
 /**
@@ -25,11 +28,18 @@ export function roundToStep(celsius: number, unit: TemperatureUnit): number {
  * 0.5 °C (0.9 °F) of offset is exactly one 1 °F step, whatever the baseline.
  */
 export function addOffset(baseline: number, offset: number, unit: TemperatureUnit): number {
-  return unit === "FAHRENHEIT" ? fromFahrenheit(Math.round(toFahrenheit(baseline)) + difference(offset, unit)) : baseline + offset;
+  return unit === "FAHRENHEIT"
+    ? fromFahrenheit(Math.round(toFahrenheit(baseline)) + difference(offset, unit))
+    : baseline + offset;
 }
 
 /** Like roundToStep, but never outside [min, max] (°C), when rounding would just cross a limit. */
-export function roundWithin(celsius: number, min: number, max: number, unit: TemperatureUnit): number {
+export function roundWithin(
+  celsius: number,
+  min: number,
+  max: number,
+  unit: TemperatureUnit,
+): number {
   const step = unit === "FAHRENHEIT" ? 5 / 9 : 0.5;
   // 0.05 °C of slack: a limit given in °F was itself rounded to 0.1 °C.
   const t = roundToStep(celsius, unit);

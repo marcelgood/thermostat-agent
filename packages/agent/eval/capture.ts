@@ -37,19 +37,27 @@ function main(): void {
     for (const r of records) console.log(`${r.at}  ${r.localTime ?? ""}  ${r.summary ?? ""}`);
     return;
   }
-  if (!name || !/^[a-z0-9-]+$/.test(name)) throw new Error("Give the case a name in lower case, digits and hyphens, e.g. windy-evening.");
+  if (!name || !/^[a-z0-9-]+$/.test(name))
+    throw new Error("Give the case a name in lower case, digits and hyphens, e.g. windy-evening.");
   const matches = records.filter((r) => r.at.startsWith(at));
-  if (matches.length !== 1) throw new Error(`${matches.length} ticks with the model's input start at ${at}; give more of the time.`);
+  if (matches.length !== 1)
+    throw new Error(
+      `${matches.length} ticks with the model's input start at ${at}; give more of the time.`,
+    );
   const file = join(casesDir, `${name}.json`);
   if (existsSync(file)) throw new Error(`${file} exists already.`);
 
   const r = matches[0]!;
   const content = {
-    description: `Captured from the tick at ${r.at} (${r.localTime}). Claude answered ${signed(r.decision!.offset)}: ${r.decision!.reasoning}`,
+    description:
+      `Captured from the tick at ${r.at} (${r.localTime}). ` +
+      `Claude answered ${signed(r.decision!.offset)}: ${r.decision!.reasoning}`,
     situation: caseSituation(r.situation!),
   };
   writeFileSync(file, JSON.stringify(content, null, 2) + "\n", "utf8");
-  console.log(`Saved ${file}. Add "expect": { "min": ..., "max": ... } once you know what the offset should be.`);
+  console.log(
+    `Saved ${file}. Add "expect": { "min": ..., "max": ... } once you know what the offset should be.`,
+  );
 }
 
 try {

@@ -25,7 +25,15 @@ describe("roundToStep", () => {
 describe("settings in °F", () => {
   const address = { postalCode: "97204", country: "US" };
   it("are converted to °C", () => {
-    expect(ConfigSchema.parse({ address, baselineFahrenheit: 69, minFahrenheit: 64, maxFahrenheit: 73, maxOffsetFahrenheit: 3 })).toMatchObject({
+    expect(
+      ConfigSchema.parse({
+        address,
+        baselineFahrenheit: 69,
+        minFahrenheit: 64,
+        maxFahrenheit: 73,
+        maxOffsetFahrenheit: 3,
+      }),
+    ).toMatchObject({
       baselineCelsius: 20.6,
       minCelsius: 17.8,
       maxCelsius: 22.8,
@@ -33,14 +41,20 @@ describe("settings in °F", () => {
     });
   });
   it("are the same settings in both example files, within a step", () => {
-    const example = (name: string) => loadConfig(fileURLToPath(new URL(`../../../config/${name}`, import.meta.url)));
+    const example = (name: string) =>
+      loadConfig(fileURLToPath(new URL(`../../../config/${name}`, import.meta.url)));
     const c = example("config.example.json");
     const f = example("config.example.fahrenheit.json");
-    for (const k of ["baselineCelsius", "maxOffsetCelsius", "minCelsius", "maxCelsius"] as const) expect(Math.abs(f[k] - c[k]), k).toBeLessThan(0.5);
+    for (const k of ["baselineCelsius", "maxOffsetCelsius", "minCelsius", "maxCelsius"] as const)
+      expect(Math.abs(f[k] - c[k]), k).toBeLessThan(0.5);
     expect(f.dryRun).toBe(true);
   });
   it("can't be combined with the same setting in °C, or be text", () => {
-    expect(() => ConfigSchema.parse({ address, baselineFahrenheit: 69, baselineCelsius: 20.5 })).toThrow("not both");
-    expect(() => ConfigSchema.parse({ address, baselineFahrenheit: "69" })).toThrow("Expected a number");
+    expect(() =>
+      ConfigSchema.parse({ address, baselineFahrenheit: 69, baselineCelsius: 20.5 }),
+    ).toThrow("not both");
+    expect(() => ConfigSchema.parse({ address, baselineFahrenheit: "69" })).toThrow(
+      "Expected a number",
+    );
   });
 });

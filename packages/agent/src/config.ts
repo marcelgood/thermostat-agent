@@ -8,13 +8,18 @@ import { z } from "zod";
 import { fromFahrenheit } from "./units.js";
 
 /** A local time of day, "HH:MM" in 24-hour format. "24:00" is allowed as the end of the day. */
-const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Use "HH:MM" (24-hour), e.g. "08:00"');
+const Time = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Use "HH:MM" (24-hour), e.g. "08:00"');
 
 /** A time window when the agent may adjust the thermostat. See schedule.ts for how it's read. */
 export const WindowSchema = z.object({ start: Time, end: Time });
 export type Window = z.infer<typeof WindowSchema>;
 
-/** Weekday names as used in schedule overrides, Sunday first. schedule.ts relies on the order to find yesterday. */
+/**
+ * Weekday names as used in schedule overrides, Sunday first. schedule.ts relies on the order to
+ * find yesterday.
+ */
 export const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
@@ -42,7 +47,10 @@ const FAHRENHEIT_SETTINGS: Record<string, { celsius: string; convert: (f: number
   minFahrenheit: { celsius: "minCelsius", convert: fromFahrenheit },
   maxFahrenheit: { celsius: "maxCelsius", convert: fromFahrenheit },
   // A difference, not a temperature.
-  maxOffsetFahrenheit: { celsius: "maxOffsetCelsius", convert: (f) => Math.round((f / 1.8) * 100) / 100 },
+  maxOffsetFahrenheit: {
+    celsius: "maxOffsetCelsius",
+    convert: (f) => Math.round((f / 1.8) * 100) / 100,
+  },
 };
 
 /** Turns the ...Fahrenheit settings into the ...Celsius ones the agent uses. */
@@ -53,8 +61,14 @@ function convertFahrenheit(raw: unknown, ctx: z.RefinementCtx): unknown {
     const value = out[name];
     if (value === undefined) continue;
     delete out[name];
-    if (typeof value !== "number") ctx.addIssue({ code: "custom", path: [name], message: "Expected a number" });
-    else if (out[celsius] !== undefined) ctx.addIssue({ code: "custom", path: [name], message: `Set ${name} or ${celsius}, not both` });
+    if (typeof value !== "number")
+      ctx.addIssue({ code: "custom", path: [name], message: "Expected a number" });
+    else if (out[celsius] !== undefined)
+      ctx.addIssue({
+        code: "custom",
+        path: [name],
+        message: `Set ${name} or ${celsius}, not both`,
+      });
     else out[celsius] = convert(value);
   }
   return out;
@@ -75,7 +89,10 @@ const SettingsSchema = z
     minCelsius: z.number().default(18),
     maxCelsius: z.number().default(22.5),
     /** When the agent may adjust the thermostat, in the home's local time. */
-    schedule: ScheduleSchema.default({ default: [{ start: "08:00", end: "23:45" }], overrides: {} }),
+    schedule: ScheduleSchema.default({
+      default: [{ start: "08:00", end: "23:45" }],
+      overrides: {},
+    }),
     /** How often a tick runs. */
     intervalMinutes: z.number().int().min(5).max(120).default(20),
     /** The shortest time between two setpoint changes. */
@@ -102,7 +119,10 @@ const SettingsSchema = z
      * the heating warms the house is learned from the decision log (heating.ts); runs before this
      * date are ignored.
      */
-    heatingChangedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use "YYYY-MM-DD", e.g. "2025-08-15"').optional(),
+    heatingChangedOn: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use "YYYY-MM-DD", e.g. "2025-08-15"')
+      .optional(),
     /** Log what the agent would do, without changing the thermostat. --live / --dry-run override it. */
     dryRun: z.boolean().default(true),
     /** The Claude model that makes the decisions. */
@@ -122,7 +142,9 @@ export function loadConfig(file: string): Config {
   try {
     raw = JSON.parse(readFileSync(file, "utf8"));
   } catch (e) {
-    throw new Error(`Can't read ${file}: ${(e as Error).message}. Copy config/config.example.json to config/config.json.`);
+    throw new Error(
+      `Can't read ${file}: ${(e as Error).message}. Copy config/config.example.json to config/config.json.`,
+    );
   }
   const parsed = ConfigSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`Invalid ${file}:\n${z.prettifyError(parsed.error)}`);

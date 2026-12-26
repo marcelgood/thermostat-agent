@@ -1,0 +1,8 @@
+# Prettier also skips what .gitignore lists.
+package-lock.json
+
+# Wrapped by hand.
+*.md
+
+# Written by eval:capture, with JSON.stringify's layout.
+packages/agent/eval/cases/

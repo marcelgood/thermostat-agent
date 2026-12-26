@@ -31,7 +31,12 @@ describe("README diagram", () => {
   it("has the same nodes and edges as the graph", async () => {
     const config = ConfigSchema.parse({ address: { postalCode: "97204", country: "US" } });
     const location = { latitude: 0, longitude: 0, timezone: "UTC", displayName: "x" };
-    const graph = buildGraph({ config, location, tools: { call: async () => ({}) as never }, decide: async () => ({}) as never });
+    const graph = buildGraph({
+      config,
+      location,
+      tools: { call: async () => ({}) as never },
+      decide: async () => ({}) as never,
+    });
     const actual = (await graph.getGraphAsync()).drawMermaid();
 
     const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");

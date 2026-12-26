@@ -12,7 +12,8 @@
  *
  * It uses eval/config.json (the baseline, heating system, model and effort that the cases were
  * written for) unless SMART_THERMOSTAT_CONFIG names another file, and the MCP server's tool
- * definitions, but the tools answer from the case, so nothing reads Homebridge or the live weather. The report is saved to data/eval/, and compared with the previous one there.
+ * definitions, but the tools answer from the case, so nothing reads Homebridge or the live
+ * weather. The report is saved to data/eval/, and compared with the previous one there.
  *
  * Exits with 1 when a case fails (an error, or an answer out of range) or a check fails.
  */
@@ -64,7 +65,10 @@ async function pool<T>(jobs: (() => Promise<T>)[], limit: number): Promise<T[]> 
 /** The newest earlier report, if any. */
 function previousReport(): Report | undefined {
   try {
-    const last = readdirSync(reportsDir).filter((f) => f.endsWith(".json")).sort().at(-1);
+    const last = readdirSync(reportsDir)
+      .filter((f) => f.endsWith(".json"))
+      .sort()
+      .at(-1);
     return last ? (JSON.parse(readFileSync(join(reportsDir, last), "utf8")) as Report) : undefined;
   } catch {
     return undefined;
@@ -79,9 +83,12 @@ async function main(): Promise<void> {
   const runs = Number(args.find((a) => /^\d+$/.test(a)) ?? 5);
   const filters = args.filter((a) => !/^\d+$/.test(a));
   const config = loadConfig(process.env.SMART_THERMOSTAT_CONFIG ?? evalConfigFile);
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error("Set ANTHROPIC_API_KEY in .env (see .env.example).");
+  if (!process.env.ANTHROPIC_API_KEY)
+    throw new Error("Set ANTHROPIC_API_KEY in .env (see .env.example).");
 
-  const cases = loadCases().filter((c) => !filters.length || filters.some((f) => c.name.includes(f)));
+  const cases = loadCases().filter(
+    (c) => !filters.length || filters.some((f) => c.name.includes(f)),
+  );
   if (!cases.length) throw new Error(`No case matches ${filters.join(", ")}.`);
   const checks = loadChecks();
 
@@ -91,14 +98,20 @@ async function main(): Promise<void> {
   const definitions = mcp.port.readTools();
   await mcp.close();
 
-  console.error(`${cases.length} cases × ${runs} runs on ${config.model} (effort ${config.effort})`);
+  console.error(
+    `${cases.length} cases × ${runs} runs on ${config.model} (effort ${config.effort})`,
+  );
   let usage = NO_USAGE;
   const onUsage = (u: Usage) => void (usage = addUsage(usage, u));
   const jobs = cases.flatMap((c) =>
     Array.from({ length: runs }, () => async (): Promise<Run> => {
       const toolCalls: string[] = [];
       try {
-        const decision = await claudeDecider(config, caseTools(definitions, c.situation, toolCalls), { onUsage })(toSituation(c, location));
+        const decision = await claudeDecider(
+          config,
+          caseTools(definitions, c.situation, toolCalls),
+          { onUsage },
+        )(toSituation(c, location));
         process.stderr.write(".");
         return { decision, toolCalls };
       } catch (e) {
@@ -124,10 +137,17 @@ async function main(): Promise<void> {
   for (const r of results) {
     const s = summarize(r);
     failed ||= s.status === "fail";
-    const range = r.expect ? `${describeExpect(r.expect)} (${s.inRange}/${r.runs.length - s.errors} in range)` : describeExpect(r.expect);
-    console.log(`${LABEL[s.status]}  ${r.name.padEnd(width)}  ${(s.answers || "no answers").padEnd(24)}  ${range}`);
+    const range = r.expect
+      ? `${describeExpect(r.expect)} (${s.inRange}/${r.runs.length - s.errors} in range)`
+      : describeExpect(r.expect);
+    console.log(
+      `${LABEL[s.status]}  ${r.name.padEnd(width)}  ${(s.answers || "no answers").padEnd(24)}  ${range}`,
+    );
     const tools = r.runs.flatMap((run) => ("toolCalls" in run ? run.toolCalls : []));
-    if (tools.length) console.log(`        called ${[...new Set(tools)].map((t) => `${t} ×${tools.filter((x) => x === t).length}`).join(", ")}`);
+    if (tools.length)
+      console.log(
+        `        called ${[...new Set(tools)].map((t) => `${t} ×${tools.filter((x) => x === t).length}`).join(", ")}`,
+      );
     // For a case that isn't ok, one reasoning per distinct answer, and the errors.
     if (s.status !== "ok") {
       const seen = new Set<number>();
@@ -162,16 +182,23 @@ async function main(): Promise<void> {
   };
   const prev = previousReport();
   if (prev) {
-    const same = prev.promptSha === report.promptSha && prev.model === report.model && prev.effort === report.effort;
+    const same =
+      prev.promptSha === report.promptSha &&
+      prev.model === report.model &&
+      prev.effort === report.effort;
     const changes = changesSince(prev, report);
-    console.log(`\nSince ${prev.at} (${same ? "same prompt, model and effort" : "prompt, model or effort changed"}):`);
+    console.log(
+      `\nSince ${prev.at} (${same ? "same prompt, model and effort" : "prompt, model or effort changed"}):`,
+    );
     console.log(changes.length ? changes.map((l) => `  ${l}`).join("\n") : "  no case changed");
   }
   mkdirSync(reportsDir, { recursive: true });
   const file = join(reportsDir, `${report.at.replace(/[:.]/g, "-")}.json`);
   writeFileSync(file, JSON.stringify(report, null, 2) + "\n", "utf8");
   const errors = results.reduce((n, r) => n + summarize(r).errors, 0);
-  console.log(`\nUsage: ${describeUsage(usage, config.model)}${errors ? ` (failed runs, ${errors} here, may be missing)` : ""}`);
+  console.log(
+    `\nUsage: ${describeUsage(usage, config.model)}${errors ? ` (failed runs, ${errors} here, may be missing)` : ""}`,
+  );
   console.log(`Report: ${file}`);
   process.exitCode = failed ? 1 : 0;
 }
