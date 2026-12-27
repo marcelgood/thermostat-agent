@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { ensureDirFor, locationCacheFile } from "../paths.js";
-import { timezoneAt, type Fetch } from "./openMeteo.js";
+import { ATTEMPT_TIMEOUT_MS, describeError, timezoneAt, type Fetch } from "./openMeteo.js";
 
 /**
  * The address, as resolve_location takes it (the agent's config.ts has the same schema). Other
@@ -73,6 +73,7 @@ async function nominatim(
   });
   const res = await fetchFn(`https://nominatim.openstreetmap.org/search?${params}`, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Nominatim ${res.status}: ${await res.text()}`);
   const hits = (await res.json()) as {
@@ -107,7 +108,9 @@ async function openMeteoGeocoding(
     count: "1",
     format: "json",
   });
-  const res = await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?${params}`);
+  const res = await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?${params}`, {
+    signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`Open-Meteo geocoding ${res.status}: ${await res.text()}`);
   const body = (await res.json()) as {
     results?: {
@@ -130,24 +133,32 @@ async function openMeteoGeocoding(
   };
 }
 
-/** Geocodes a postal code, with Nominatim or else with Open-Meteo. */
+/**
+ * Geocodes a postal code: with Nominatim and the timezone for its coordinates, or, if either fails
+ * or Nominatim finds nothing, with Open-Meteo's geocoder, which returns the timezone as well.
+ *
+ * All of it takes at most 57 s (10 s for each geocoder, 37 s for the timezone with its retries),
+ * within the 60 s an MCP client waits for a tool by default. So the geocoders aren't retried.
+ */
 export async function geocode(a: Address, fetchFn: Fetch = fetch): Promise<ResolvedLocation> {
-  let viaNominatim: Omit<ResolvedLocation, "timezone"> | undefined;
+  let nominatimProblem = "Nominatim found nothing";
   try {
-    viaNominatim = await nominatim(a, fetchFn);
-  } catch {
-    viaNominatim = undefined; // fall through to the fallback
+    const hit = await nominatim(a, fetchFn);
+    if (hit) return { ...hit, timezone: await timezoneAt(hit.latitude, hit.longitude, fetchFn) };
+  } catch (e) {
+    nominatimProblem = `with Nominatim: ${describeError(e)}`;
   }
-  if (viaNominatim) {
-    return {
-      ...viaNominatim,
-      timezone: await timezoneAt(viaNominatim.latitude, viaNominatim.longitude, fetchFn),
-    };
+
+  let fallbackProblem = "Open-Meteo's geocoder found nothing";
+  try {
+    const fallback = await openMeteoGeocoding(a, fetchFn);
+    if (fallback) return fallback;
+  } catch (e) {
+    fallbackProblem = `with Open-Meteo's geocoder: ${describeError(e)}`;
   }
-  const fallback = await openMeteoGeocoding(a, fetchFn);
-  if (!fallback)
-    throw new Error(`Could not find a location for postal code ${a.postalCode} (${a.country}).`);
-  return fallback;
+  throw new Error(
+    `Could not find a location for postal code ${a.postalCode} (${a.country}): ${nominatimProblem}; ${fallbackProblem}.`,
+  );
 }
 
 /** data/location.json: the last address looked up (as its key) and what it resolved to. */
