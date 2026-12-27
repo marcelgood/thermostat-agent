@@ -85,6 +85,54 @@ interface ForecastResponse {
   hourly?: Record<string, (number | string)[]>;
 }
 
+/**
+ * Waits before the second and third attempts. With ATTEMPT_TIMEOUT_MS, all the attempts together
+ * take at most 37 s, within the 60 s an MCP client waits for a tool by default.
+ */
+const RETRY_DELAYS_MS = [2_000, 5_000];
+const ATTEMPT_TIMEOUT_MS = 10_000;
+
+/** Open-Meteo refused the request (4xx, including its rate limit). Asking again won't help. */
+class RequestRefused extends Error {}
+
+/** One attempt: the request and its body, within ATTEMPT_TIMEOUT_MS. */
+async function getJson(url: string, fetchFn: Fetch): Promise<unknown> {
+  const res = await fetchFn(url, { signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS) });
+  if (!res.ok) {
+    const message = `Open-Meteo ${res.status}: ${await res.text()}`;
+    throw res.status < 500 ? new RequestRefused(message) : new Error(message);
+  }
+  return await res.json();
+}
+
+/** The error's message, with the reason behind Node's bare "fetch failed" (e.g. a timeout). */
+function describeError(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = e.cause as { code?: string; message?: string } | undefined;
+  const reason = cause?.code ?? cause?.message;
+  return reason ? `${e.message} (${reason})` : e.message;
+}
+
+/**
+ * getJson, tried again after a network error, a timeout or a 5xx. Without this, a connection that
+ * fails for a moment costs the agent the whole tick, and the next one is 20 minutes away.
+ */
+async function getJsonWithRetry(url: string, fetchFn: Fetch): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await getJson(url, fetchFn);
+    } catch (e) {
+      if (e instanceof RequestRefused) throw e;
+      const delay = RETRY_DELAYS_MS[attempt];
+      if (delay === undefined)
+        throw new Error(`No weather after ${attempt + 1} attempts: ${describeError(e)}`, {
+          cause: e,
+        });
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 /** Calls the forecast endpoint with the fixed units, plus the given parameters. */
 async function getForecast(
   params: Record<string, string>,
@@ -97,9 +145,7 @@ async function getForecast(
     precipitation_unit: "mm",
     ...params,
   })}`;
-  const res = await fetchFn(url);
-  if (!res.ok) throw new Error(`Open-Meteo ${res.status}: ${await res.text()}`);
-  return (await res.json()) as ForecastResponse;
+  return (await getJsonWithRetry(url, fetchFn)) as ForecastResponse;
 }
 
 /** Current conditions at the coordinates. A variable missing from the response counts as 0. */
