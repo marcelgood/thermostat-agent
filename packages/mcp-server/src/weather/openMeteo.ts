@@ -90,7 +90,7 @@ interface ForecastResponse {
  * take at most 37 s, within the 60 s an MCP client waits for a tool by default.
  */
 const RETRY_DELAYS_MS = [2_000, 5_000];
-const ATTEMPT_TIMEOUT_MS = 10_000;
+export const ATTEMPT_TIMEOUT_MS = 10_000;
 
 /** Open-Meteo refused the request (4xx, including its rate limit). Asking again won't help. */
 class RequestRefused extends Error {}
@@ -106,7 +106,7 @@ async function getJson(url: string, fetchFn: Fetch): Promise<unknown> {
 }
 
 /** The error's message, with the reason behind Node's bare "fetch failed" (e.g. a timeout). */
-function describeError(e: unknown): string {
+export function describeError(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
   const cause = e.cause as { code?: string; message?: string } | undefined;
   const reason = cause?.code ?? cause?.message;

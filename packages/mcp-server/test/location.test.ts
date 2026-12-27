@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addressKey, AddressSchema, resolveLocation } from "../src/weather/location.js";
 
 // Shaped like the live services' responses (trimmed).
@@ -124,6 +124,62 @@ describe("resolveLocation", () => {
       source: "open-meteo-geocoding",
       timezone: "America/Los_Angeles",
       displayName: "Portland, Oregon, United States",
+    });
+  });
+
+  describe("when a service fails", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      // Vitest's fake timers don't cover AbortSignal.timeout, so give it one that uses setTimeout.
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+        return controller.signal;
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    /** fakeFetch, except that requests to these hosts never answer: they end when aborted. */
+    function hangingFetch(...hosts: string[]) {
+      const f = fakeFetch({ nominatim: NOMINATIM_HIT });
+      return (async (input: string | URL | Request, init?: RequestInit) => {
+        if (!hosts.includes(new URL(String(input)).host)) return f.fetchFn(input, init);
+        return new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => reject(signal.reason));
+        });
+      }) as typeof fetch;
+    }
+
+    it("falls back when Nominatim hangs, after 10 s", async () => {
+      const fetchFn = hangingFetch("nominatim.openstreetmap.org");
+      const loc = resolveLocation(address, { fetchFn, cacheFile });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await loc).toMatchObject({ source: "open-meteo-geocoding" });
+    });
+
+    it("falls back when the timezone lookup fails", async () => {
+      const fetchFn = hangingFetch("api.open-meteo.com");
+      const loc = resolveLocation(address, { fetchFn, cacheFile });
+      await vi.advanceTimersByTimeAsync(37_000);
+      expect(await loc).toMatchObject({
+        source: "open-meteo-geocoding",
+        timezone: "America/Los_Angeles",
+      });
+    });
+
+    it("gives up when both geocoders hang, says why, and caches nothing", async () => {
+      const fetchFn = hangingFetch("nominatim.openstreetmap.org", "geocoding-api.open-meteo.com");
+      const failed = expect(resolveLocation(address, { fetchFn, cacheFile })).rejects.toThrow(
+        "Could not find a location for postal code 97204 (US): with Nominatim: timed out; " +
+          "with Open-Meteo's geocoder: timed out.",
+      );
+      await vi.advanceTimersByTimeAsync(20_000);
+      await failed;
+      expect(existsSync(cacheFile)).toBe(false);
     });
   });
 
