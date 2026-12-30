@@ -1,0 +1,152 @@
+{
+  "description": "A real stormy evening, after an answer of +1.5: gusts of 64 km/h, forecast to dip to about 55 and rise again to 66, with heavy rain. Unlike gust-spike-morning, this isn't a spike that will pass, so the offset stays at +1.5, as the live agent answered.",
+  "expect": {
+    "min": 1.5
+  },
+  "situation": {
+    "localTime": "Tue 16:40",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 22,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 22,
+      "humidityPercent": 49,
+      "hvacStatus": "HEATING",
+      "fetchedAt": "2026-01-14T00:40:00.194Z"
+    },
+    "currentWeather": {
+      "time": "2026-01-13T16:30",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 11,
+      "apparentTemperatureCelsius": 6.5,
+      "relativeHumidityPercent": 85,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 3,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 28,
+      "windDirectionDegrees": 170,
+      "windGustsKmh": 64,
+      "shortwaveRadiationWm2": 0,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-13T16:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 6.5,
+          "precipitationProbabilityPercent": 95,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 29,
+          "windGustsKmh": 66,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-13T17:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 7,
+          "precipitationProbabilityPercent": 85,
+          "precipitationMm": 0.4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 28,
+          "windGustsKmh": 62,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-13T18:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 8,
+          "precipitationProbabilityPercent": 100,
+          "precipitationMm": 9,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 25,
+          "windGustsKmh": 55,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-13T19:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 8,
+          "precipitationProbabilityPercent": 100,
+          "precipitationMm": 3.2,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 26,
+          "windGustsKmh": 54,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-13T20:00",
+          "temperatureCelsius": 12.5,
+          "apparentTemperatureCelsius": 8.5,
+          "precipitationProbabilityPercent": 100,
+          "precipitationMm": 2.2,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 29,
+          "windGustsKmh": 66,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-13T21:00",
+          "temperatureCelsius": 13.5,
+          "apparentTemperatureCelsius": 9.5,
+          "precipitationProbabilityPercent": 100,
+          "precipitationMm": 6.8,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 30,
+          "windGustsKmh": 64,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    },
+    "heatingResponse": {
+      "afterLongOff": {
+        "hoursPerDegree": 2.1,
+        "runs": 5,
+        "lastRun": "2026-01-13",
+        "outdoorCelsius": 10
+      },
+      "houseWarm": {
+        "hoursPerDegree": 1.1,
+        "runs": 7,
+        "lastRun": "2026-01-13",
+        "outdoorCelsius": 11
+      }
+    },
+    "previousDecision": {
+      "minutesAgo": 20,
+      "offsetCelsius": 1.5,
+      "reasoning": "Gusts near 58 km/h under full overcast are hitting the windows now, and heavy rain with gusts near 70 km/h is forecast this evening, so the maximum +1.5 °C offset still fits. The room is at its setpoint and the heating is what keeps it warm.",
+      "basedOn": {
+        "weather": {
+          "time": "2026-01-13T16:15",
+          "timezone": "America/Los_Angeles",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 7.5,
+          "relativeHumidityPercent": 85,
+          "precipitationMm": 0,
+          "rainMm": 0,
+          "showersMm": 0,
+          "snowfallCm": 0,
+          "weatherCode": 3,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 24,
+          "windDirectionDegrees": 160,
+          "windGustsKmh": 58,
+          "shortwaveRadiationWm2": 10,
+          "isDay": true
+        },
+        "indoorCelsius": 22,
+        "indoorHumidityPercent": 51
+      }
+    }
+  }
+}

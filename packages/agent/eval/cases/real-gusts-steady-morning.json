@@ -1,0 +1,125 @@
+{
+  "description": "A real windy, overcast morning, the first answer of the day: gusts of about 50 km/h now and for the next hours, with heavy rain on the way. The counterpart of gust-spike-morning: this wind lasts, so it calls for the full offset, as the live agent answered.",
+  "expect": {
+    "min": 1.5
+  },
+  "situation": {
+    "localTime": "Sat 08:00",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 18,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 19.5,
+      "humidityPercent": 49,
+      "hvacStatus": "OFF",
+      "fetchedAt": "2026-01-10T16:00:00.220Z"
+    },
+    "currentWeather": {
+      "time": "2026-01-10T08:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 12,
+      "apparentTemperatureCelsius": 8.5,
+      "relativeHumidityPercent": 90,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 3,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 25,
+      "windDirectionDegrees": 150,
+      "windGustsKmh": 52,
+      "shortwaveRadiationWm2": 0,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-10T08:00",
+          "temperatureCelsius": 12,
+          "apparentTemperatureCelsius": 8.5,
+          "precipitationProbabilityPercent": 25,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 25,
+          "windGustsKmh": 52,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-10T09:00",
+          "temperatureCelsius": 12.5,
+          "apparentTemperatureCelsius": 9,
+          "precipitationProbabilityPercent": 35,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 25,
+          "windGustsKmh": 50,
+          "shortwaveRadiationWm2": 20
+        },
+        {
+          "time": "2026-01-10T10:00",
+          "temperatureCelsius": 13.5,
+          "apparentTemperatureCelsius": 10.5,
+          "precipitationProbabilityPercent": 50,
+          "precipitationMm": 5.4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 23,
+          "windGustsKmh": 50,
+          "shortwaveRadiationWm2": 20
+        },
+        {
+          "time": "2026-01-10T11:00",
+          "temperatureCelsius": 13.5,
+          "apparentTemperatureCelsius": 11,
+          "precipitationProbabilityPercent": 90,
+          "precipitationMm": 4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 21,
+          "windGustsKmh": 49,
+          "shortwaveRadiationWm2": 30
+        },
+        {
+          "time": "2026-01-10T12:00",
+          "temperatureCelsius": 14,
+          "apparentTemperatureCelsius": 11.5,
+          "precipitationProbabilityPercent": 100,
+          "precipitationMm": 1.8,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 24,
+          "windGustsKmh": 54,
+          "shortwaveRadiationWm2": 40
+        },
+        {
+          "time": "2026-01-10T13:00",
+          "temperatureCelsius": 12.5,
+          "apparentTemperatureCelsius": 11.5,
+          "precipitationProbabilityPercent": 100,
+          "precipitationMm": 4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 14,
+          "windGustsKmh": 37,
+          "shortwaveRadiationWm2": 30
+        }
+      ]
+    },
+    "heatingResponse": {
+      "afterLongOff": {
+        "hoursPerDegree": 1.8,
+        "runs": 2,
+        "lastRun": "2026-01-10",
+        "outdoorCelsius": 9
+      },
+      "houseWarm": {
+        "hoursPerDegree": 1.2,
+        "runs": 5,
+        "lastRun": "2026-01-09",
+        "outdoorCelsius": 10
+      }
+    }
+  }
+}

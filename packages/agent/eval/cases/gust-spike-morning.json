@@ -1,0 +1,153 @@
+{
+  "description": "A real windy, rainy morning, 20 minutes after an answer of +1: gusts have jumped from 57 to 74 km/h, but the forecast has them back at about 50 within the hour. A spike that will have passed within an hour or two isn't worth following. The live agent answered +1.5 and went back to +1 after 40 minutes.",
+  "expect": {
+    "min": 0.5,
+    "max": 1
+  },
+  "situation": {
+    "localTime": "Wed 09:20",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 21.5,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 20.5,
+      "humidityPercent": 53,
+      "hvacStatus": "HEATING",
+      "fetchedAt": "2026-01-14T17:20:00.159Z"
+    },
+    "currentWeather": {
+      "time": "2026-01-14T09:15",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 14,
+      "apparentTemperatureCelsius": 10.5,
+      "relativeHumidityPercent": 90,
+      "precipitationMm": 0.5,
+      "rainMm": 0.5,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 61,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 29,
+      "windDirectionDegrees": 220,
+      "windGustsKmh": 74,
+      "shortwaveRadiationWm2": 140,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-14T09:00",
+          "temperatureCelsius": 13.5,
+          "apparentTemperatureCelsius": 11.5,
+          "precipitationProbabilityPercent": 55,
+          "precipitationMm": 0.4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 18,
+          "windGustsKmh": 57,
+          "shortwaveRadiationWm2": 20
+        },
+        {
+          "time": "2026-01-14T10:00",
+          "temperatureCelsius": 12.5,
+          "apparentTemperatureCelsius": 9.5,
+          "precipitationProbabilityPercent": 95,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 22,
+          "windGustsKmh": 53,
+          "shortwaveRadiationWm2": 10
+        },
+        {
+          "time": "2026-01-14T11:00",
+          "temperatureCelsius": 12,
+          "apparentTemperatureCelsius": 9,
+          "precipitationProbabilityPercent": 80,
+          "precipitationMm": 0.7,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 20,
+          "windGustsKmh": 46,
+          "shortwaveRadiationWm2": 50
+        },
+        {
+          "time": "2026-01-14T12:00",
+          "temperatureCelsius": 12,
+          "apparentTemperatureCelsius": 9,
+          "precipitationProbabilityPercent": 65,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 21,
+          "windGustsKmh": 50,
+          "shortwaveRadiationWm2": 70
+        },
+        {
+          "time": "2026-01-14T13:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 7.5,
+          "precipitationProbabilityPercent": 75,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 22,
+          "windGustsKmh": 53,
+          "shortwaveRadiationWm2": 30
+        },
+        {
+          "time": "2026-01-14T14:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 8.5,
+          "precipitationProbabilityPercent": 50,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 16,
+          "windGustsKmh": 43,
+          "shortwaveRadiationWm2": 130
+        }
+      ]
+    },
+    "heatingResponse": {
+      "afterLongOff": {
+        "hoursPerDegree": 2.1,
+        "runs": 5,
+        "lastRun": "2026-01-13",
+        "outdoorCelsius": 10
+      },
+      "houseWarm": {
+        "hoursPerDegree": 1.2,
+        "runs": 8,
+        "lastRun": "2026-01-14",
+        "outdoorCelsius": 11
+      }
+    },
+    "previousDecision": {
+      "minutesAgo": 20,
+      "offsetCelsius": 1,
+      "reasoning": "Gusts of around 55 km/h, drizzle with more rain likely over the next few hours, and full overcast with almost no sun all make the room feel colder. With about 12–13 °C outside, which is cool but not cold, these conditions call for +1 °C, the same as the last decision.",
+      "basedOn": {
+        "weather": {
+          "time": "2026-01-14T09:00",
+          "timezone": "America/Los_Angeles",
+          "temperatureCelsius": 13.5,
+          "apparentTemperatureCelsius": 11.5,
+          "relativeHumidityPercent": 90,
+          "precipitationMm": 0.1,
+          "rainMm": 0.1,
+          "showersMm": 0,
+          "snowfallCm": 0,
+          "weatherCode": 51,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 18,
+          "windDirectionDegrees": 210,
+          "windGustsKmh": 57,
+          "shortwaveRadiationWm2": 20,
+          "isDay": true
+        },
+        "indoorCelsius": 20.5,
+        "indoorHumidityPercent": 51
+      }
+    }
+  }
+}

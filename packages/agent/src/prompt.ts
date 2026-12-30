@@ -76,7 +76,9 @@ Also consider:
 - The indoor temperature and humidity the thermostat reports.
 - The next hours of the forecast: if strong wind or rain is about to arrive, it is fine to start \
 early; if it is about to stop, be cautious. Because the heating is slow, a change in the weather \
-that will have passed within an hour or two isn't worth following.
+that will have passed within an hour or two isn't worth following. Gusts especially jump from \
+one reading to the next: when the current gusts are well above those forecast for the next hours, \
+it is a spike, so judge the wind by the forecast gusts, not the current ones.
 - At night (no sun), only wind, rain and cold matter.
 
 Rules:
