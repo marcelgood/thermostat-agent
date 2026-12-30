@@ -2,7 +2,7 @@
 
 ## Evals cost money
 
-`npm run eval` calls the real model with the user's API key: all 30 cases × 5 runs is 150 calls. A day of prompt changes once added up to over 1,000 calls, against about 30 a day for the live agent.
+`npm run eval` calls the real model with the user's API key: all 31 cases × 5 runs is 155 calls. A day of prompt changes once added up to over 1,000 calls, against about 30 a day for the live agent.
 
 - While working on a prompt change, run only the cases it affects, a few times each: `npm run eval overcast 3`.
 - Run all the cases once, when the change is finished and before merging it. Repeat that only if the prompt, model or effort changed again, or to look into a case that failed.

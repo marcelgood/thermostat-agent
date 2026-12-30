@@ -1,0 +1,153 @@
+{
+  "description": "A real afternoon after a windy, wet morning, after an answer of +1: gusts are forecast to stay at 33 to 36 km/h, below strong, and the drizzle has stopped. The current 45 km/h is a spike. The live agent kept +1 and the occupants found the house too warm, so the offset should come down to +0.5.",
+  "expect": {
+    "min": 0.5,
+    "max": 0.5
+  },
+  "situation": {
+    "localTime": "Wed 14:40",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 21.5,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 21.5,
+      "humidityPercent": 51,
+      "hvacStatus": "HEATING",
+      "fetchedAt": "2026-01-14T22:40:00.203Z"
+    },
+    "currentWeather": {
+      "time": "2026-01-14T14:30",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 11,
+      "apparentTemperatureCelsius": 8,
+      "relativeHumidityPercent": 77,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 3,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 19,
+      "windDirectionDegrees": 224,
+      "windGustsKmh": 45,
+      "shortwaveRadiationWm2": 35,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-14T14:00",
+          "temperatureCelsius": 12,
+          "apparentTemperatureCelsius": 9,
+          "precipitationProbabilityPercent": 30,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 14,
+          "windGustsKmh": 36,
+          "shortwaveRadiationWm2": 80
+        },
+        {
+          "time": "2026-01-14T15:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 9,
+          "precipitationProbabilityPercent": 25,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 14,
+          "windGustsKmh": 36,
+          "shortwaveRadiationWm2": 110
+        },
+        {
+          "time": "2026-01-14T16:00",
+          "temperatureCelsius": 11.5,
+          "apparentTemperatureCelsius": 8.5,
+          "precipitationProbabilityPercent": 15,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 14,
+          "windGustsKmh": 36,
+          "shortwaveRadiationWm2": 75
+        },
+        {
+          "time": "2026-01-14T17:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 8.5,
+          "precipitationProbabilityPercent": 15,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 12,
+          "windGustsKmh": 36,
+          "shortwaveRadiationWm2": 15
+        },
+        {
+          "time": "2026-01-14T18:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 8.5,
+          "precipitationProbabilityPercent": 10,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 11,
+          "windGustsKmh": 34,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T19:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 8.5,
+          "precipitationProbabilityPercent": 15,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 11,
+          "windGustsKmh": 33,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    },
+    "heatingResponse": {
+      "afterLongOff": {
+        "hoursPerDegree": 2.1,
+        "runs": 6,
+        "lastRun": "2026-01-14",
+        "outdoorCelsius": 11
+      },
+      "houseWarm": {
+        "hoursPerDegree": 1.2,
+        "runs": 8,
+        "lastRun": "2026-01-14",
+        "outdoorCelsius": 11
+      }
+    },
+    "previousDecision": {
+      "minutesAgo": 20,
+      "offsetCelsius": 1,
+      "reasoning": "Gusts of 34 to 40 km/h are forecast through the evening, with full overcast, about 11 °C outside and light drizzle back, so the room still feels cold enough to call for +1.0 °C. The room is at the setpoint, so its temperature gives no reason to move away from the previous offset.",
+      "basedOn": {
+        "weather": {
+          "time": "2026-01-14T14:15",
+          "timezone": "America/Los_Angeles",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 8.5,
+          "relativeHumidityPercent": 80,
+          "precipitationMm": 0.1,
+          "rainMm": 0.1,
+          "showersMm": 0,
+          "snowfallCm": 0,
+          "weatherCode": 51,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 12,
+          "windDirectionDegrees": 229,
+          "windGustsKmh": 37,
+          "shortwaveRadiationWm2": 20,
+          "isDay": true
+        },
+        "indoorCelsius": 21.5,
+        "indoorHumidityPercent": 51
+      }
+    }
+  }
+}

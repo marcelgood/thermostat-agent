@@ -110,6 +110,11 @@ the readings it was based on. Keep its offset unless the conditions have changed
 for a different one: a few tenths of a degree outside or a few km/h of wind is not enough. On \
 borderline conditions, an offset that goes up and down from one answer to the next is worse than \
 either value.
+- Strong wind that has eased is such a change, even if it eased a little at a time. If \
+"previousDecision" was +1 or more, it is dry now, and the gusts forecast for every one of the next \
+hours are below ${T.gustsStrongKmh} km/h, the strong wind is over: go down by 0.5. While gusts of \
+${T.gustsStrongKmh} km/h or more, or rain, are still forecast, this doesn't apply, and strong gusts \
+with rain call for as much as they did before.
 - The data in the message is current. Call a tool only if you need something it doesn't contain, \
 such as a longer forecast.
 - Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the \
