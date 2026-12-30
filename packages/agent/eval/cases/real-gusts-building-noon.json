@@ -1,0 +1,152 @@
+{
+  "description": "A real wet, windy day, 20 minutes after an answer of +1: rain has started, and gusts of 51 km/h are forecast to build to about 60. The counterpart of gust-spike-morning: this wind lasts, so raising the offset to +1.5 is right, as the live agent did.",
+  "expect": {
+    "min": 1.5
+  },
+  "situation": {
+    "localTime": "Tue 12:00",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 21.5,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 20.5,
+      "humidityPercent": 51,
+      "hvacStatus": "HEATING",
+      "fetchedAt": "2026-01-13T20:00:00.214Z"
+    },
+    "currentWeather": {
+      "time": "2026-01-13T12:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 10.5,
+      "apparentTemperatureCelsius": 6.5,
+      "relativeHumidityPercent": 90,
+      "precipitationMm": 0.4,
+      "rainMm": 0.4,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 61,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 25,
+      "windDirectionDegrees": 160,
+      "windGustsKmh": 51,
+      "shortwaveRadiationWm2": 70,
+      "isDay": true
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-13T12:00",
+          "temperatureCelsius": 10.5,
+          "apparentTemperatureCelsius": 6.5,
+          "precipitationProbabilityPercent": 80,
+          "precipitationMm": 1.4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 25,
+          "windGustsKmh": 51,
+          "shortwaveRadiationWm2": 70
+        },
+        {
+          "time": "2026-01-13T13:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 7.5,
+          "precipitationProbabilityPercent": 90,
+          "precipitationMm": 0.7,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 23,
+          "windGustsKmh": 45,
+          "shortwaveRadiationWm2": 170
+        },
+        {
+          "time": "2026-01-13T14:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 8,
+          "precipitationProbabilityPercent": 85,
+          "precipitationMm": 1.4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 21,
+          "windGustsKmh": 54,
+          "shortwaveRadiationWm2": 30
+        },
+        {
+          "time": "2026-01-13T15:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 7.5,
+          "precipitationProbabilityPercent": 85,
+          "precipitationMm": 1.1,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 25,
+          "windGustsKmh": 58,
+          "shortwaveRadiationWm2": 20
+        },
+        {
+          "time": "2026-01-13T16:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 7.5,
+          "precipitationProbabilityPercent": 90,
+          "precipitationMm": 1.4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 27,
+          "windGustsKmh": 56,
+          "shortwaveRadiationWm2": 10
+        },
+        {
+          "time": "2026-01-13T17:00",
+          "temperatureCelsius": 12,
+          "apparentTemperatureCelsius": 8,
+          "precipitationProbabilityPercent": 100,
+          "precipitationMm": 0.4,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 27,
+          "windGustsKmh": 61,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    },
+    "heatingResponse": {
+      "afterLongOff": {
+        "hoursPerDegree": 2.1,
+        "runs": 5,
+        "lastRun": "2026-01-13",
+        "outdoorCelsius": 10
+      },
+      "houseWarm": {
+        "hoursPerDegree": 1.1,
+        "runs": 7,
+        "lastRun": "2026-01-13",
+        "outdoorCelsius": 11
+      }
+    },
+    "previousDecision": {
+      "minutesAgo": 20,
+      "offsetCelsius": 1,
+      "reasoning": "It's fully overcast and 10.6 °C outside, with gusts near 40 km/h. The forecast has gusts rising to 50–60 km/h and rain from early afternoon, so about +1 °C is still right, the same as the last decision.",
+      "basedOn": {
+        "weather": {
+          "time": "2026-01-13T11:30",
+          "timezone": "America/Los_Angeles",
+          "temperatureCelsius": 10.5,
+          "apparentTemperatureCelsius": 7.5,
+          "relativeHumidityPercent": 85,
+          "precipitationMm": 0,
+          "rainMm": 0,
+          "showersMm": 0,
+          "snowfallCm": 0,
+          "weatherCode": 3,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 20,
+          "windDirectionDegrees": 140,
+          "windGustsKmh": 40,
+          "shortwaveRadiationWm2": 130,
+          "isDay": true
+        },
+        "indoorCelsius": 20.5,
+        "indoorHumidityPercent": 51
+      }
+    }
+  }
+}
