@@ -115,6 +115,10 @@ either value.
 hours are below ${T.gustsStrongKmh} km/h, the strong wind is over: go down by 0.5. While gusts of \
 ${T.gustsStrongKmh} km/h or more, or rain, are still forecast, this doesn't apply, and strong gusts \
 with rain call for as much as they did before.
+- Nightfall is such a change too: overcast only counts while there could be sun. Once it is dark \
+("isDay" is false), drop the part of the offset that was for the overcast, even if \
+"previousDecision" was already given in the dark and kept it. Only wind, rain and cold can call for \
+an offset then, by the thresholds above: light wind on a dry night doesn't.
 - The data in the message is current. Call a tool only if you need something it doesn't contain, \
 such as a longer forecast.
 - Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the \

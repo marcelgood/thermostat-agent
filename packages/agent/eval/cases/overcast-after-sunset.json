@@ -1,0 +1,153 @@
+{
+  "description": "A real evening after an overcast day, just after sunset and after an answer of +0.5 given in daylight for the overcast: dry, about 10 °C outside, gusts forecast at 15 to 19 km/h. The live agent kept +0.5, although overcast only counts while there could be sun, so the offset should go back to 0.",
+  "expect": {
+    "min": 0,
+    "max": 0
+  },
+  "situation": {
+    "localTime": "Wed 17:00",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 21,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 21,
+      "humidityPercent": 51,
+      "hvacStatus": "OFF",
+      "fetchedAt": "2026-01-15T01:00:00.130Z"
+    },
+    "currentWeather": {
+      "time": "2026-01-14T17:00",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 10.5,
+      "apparentTemperatureCelsius": 9,
+      "relativeHumidityPercent": 87,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 3,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 9,
+      "windDirectionDegrees": 98,
+      "windGustsKmh": 15,
+      "shortwaveRadiationWm2": 5,
+      "isDay": false
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-14T17:00",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 9.5,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 8,
+          "windGustsKmh": 10,
+          "shortwaveRadiationWm2": 40
+        },
+        {
+          "time": "2026-01-14T18:00",
+          "temperatureCelsius": 10.5,
+          "apparentTemperatureCelsius": 8,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 11,
+          "windGustsKmh": 17,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T19:00",
+          "temperatureCelsius": 10,
+          "apparentTemperatureCelsius": 7.5,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 12,
+          "windGustsKmh": 17,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T20:00",
+          "temperatureCelsius": 9.5,
+          "apparentTemperatureCelsius": 6.5,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 12,
+          "windGustsKmh": 19,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T21:00",
+          "temperatureCelsius": 9,
+          "apparentTemperatureCelsius": 6.5,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 12,
+          "windGustsKmh": 17,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T22:00",
+          "temperatureCelsius": 9,
+          "apparentTemperatureCelsius": 6,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 98,
+          "windSpeedKmh": 12,
+          "windGustsKmh": 16,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    },
+    "heatingResponse": {
+      "afterLongOff": {
+        "hoursPerDegree": 2.1,
+        "runs": 7,
+        "lastRun": "2026-01-14",
+        "outdoorCelsius": 11
+      },
+      "houseWarm": {
+        "hoursPerDegree": 1.2,
+        "runs": 8,
+        "lastRun": "2026-01-13",
+        "outdoorCelsius": 11
+      }
+    },
+    "previousDecision": {
+      "minutesAgo": 20,
+      "offsetCelsius": 0.5,
+      "reasoning": "It's fully overcast and dry at about 11 °C, below the 14 °C mild-overcast threshold, and night is coming, so there's no solar gain and +0.5 °C still fits. Gusts of 10–19 km/h are forecast, too light to add anything, and the room at 21.5 °C is only 0.5 °C above the setpoint, so that isn't a reason to lower the offset.",
+      "basedOn": {
+        "weather": {
+          "time": "2026-01-14T16:30",
+          "timezone": "America/Los_Angeles",
+          "temperatureCelsius": 11,
+          "apparentTemperatureCelsius": 10,
+          "relativeHumidityPercent": 88,
+          "precipitationMm": 0,
+          "rainMm": 0,
+          "showersMm": 0,
+          "snowfallCm": 0,
+          "weatherCode": 3,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 7,
+          "windDirectionDegrees": 118,
+          "windGustsKmh": 15,
+          "shortwaveRadiationWm2": 50,
+          "isDay": true
+        },
+        "indoorCelsius": 21.5,
+        "indoorHumidityPercent": 51
+      }
+    }
+  }
+}
