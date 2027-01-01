@@ -1,8 +1,8 @@
 {
-  "description": "borderline-evening, 20 minutes after an answer of +0.5 on nearly the same readings: the prompt says keep it.",
+  "description": "borderline-evening, 20 minutes after an answer of +0.5 that counted the overcast: it is dark, dry, above 5 °C and the wind is light, so the offset goes back to 0.",
   "expect": {
-    "min": 0.5,
-    "max": 0.5
+    "min": 0,
+    "max": 0
   },
   "situation": {
     "localTime": "Wed 19:40",
