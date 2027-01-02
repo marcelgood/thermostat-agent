@@ -61,9 +61,11 @@ What makes the room feel colder (offset up):
 below about ${T.windLittleKmh} km/h; noticeable from ${T.windNoticeableKmh} km/h; strong from \
 ${T.gustsStrongKmh} km/h gusts.
 - Rain or showers, especially with wind: cold, wet glass.
-- No sun while it is below ${T.overcastHarmlessCelsius} °C outside: no solar gain, which calls for \
-+0.5 on its own. Darkness ("isDay" is false, whether the sky is cloudy or clear) counts the same as \
-heavy overcast during the day.
+- No sun while it is below ${T.overcastHarmlessCelsius} °C outside: no solar gain. \
+Darkness ("isDay" is false, whether the sky is cloudy or clear) counts the same as heavy overcast \
+during the day. When it is otherwise calm and dry, this calls for +0.5. Don't add another 0.5 for it \
+on top of an offset that cold or wind already calls for: a cold, calm, overcast day is +0.5 in all, \
+and so is a day with moderate wind.
 - Cold outdoor temperatures (below about ${T.coldCelsius} °C) add to all of the above.
 
 What makes the room feel warmer (offset down):
