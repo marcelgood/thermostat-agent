@@ -260,6 +260,8 @@ The system prompt and the tool definitions are the same on every call, so [decid
 
 ## Layout
 
+[docs/architecture.md](docs/architecture.md) shows how the parts fit together, as C4 diagrams.
+
 - [packages/mcp-server](packages/mcp-server): the MCP server (stdio). Tools: `get_thermostat_status` (with occupancy), `set_heat_setpoint`, `exit_eco_mode`, `resolve_location`, `get_current_weather`, `get_weather_forecast`. The agent starts it as a child process. It can also be used from any MCP client, e.g. `npx @modelcontextprotocol/inspector node packages/mcp-server/dist/index.js`.
 - [packages/agent](packages/agent): the LangGraph workflow ([graph.ts](packages/agent/src/graph.ts)), the rules ([policy.ts](packages/agent/src/policy.ts), [schedule.ts](packages/agent/src/schedule.ts)), how fast the heating warms the house ([heating.ts](packages/agent/src/heating.ts)), and the Claude agent ([decider.ts](packages/agent/src/decider.ts)).
 - [packages/agent/eval](packages/agent/eval): the eval harness ([run.ts](packages/agent/eval/run.ts), [capture.ts](packages/agent/eval/capture.ts)), its cases and checks.
