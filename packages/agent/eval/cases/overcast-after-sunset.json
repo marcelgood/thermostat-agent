@@ -1,8 +1,8 @@
 {
-  "description": "A real evening after an overcast day, just after sunset and after an answer of +0.5 given in daylight for the overcast: dry, about 10 °C outside, gusts forecast at 15 to 19 km/h. The live agent kept +0.5, although overcast only counts while there could be sun, so the offset should go back to 0.",
+  "description": "A real evening after an overcast day, just after sunset and after an answer of +0.5 given in daylight for the overcast: dry, about 10 °C outside, gusts forecast at 15 to 19 km/h. There is no more sun than before and it is getting colder, so +0.5 stays.",
   "expect": {
-    "min": 0,
-    "max": 0
+    "min": 0.5,
+    "max": 0.5
   },
   "situation": {
     "localTime": "Wed 17:00",

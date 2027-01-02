@@ -1,0 +1,126 @@
+{
+  "description": "A mild, calm, dry evening, 14 °C or more outside: darkness is no reason to raise the offset, just like mild overcast by day.",
+  "expect": {
+    "min": 0,
+    "max": 0
+  },
+  "situation": {
+    "localTime": "Wed 18:40",
+    "thermostat": {
+      "displayName": "Living Room Thermostat",
+      "connectivity": "UNKNOWN",
+      "mode": "HEAT",
+      "eco": "OFF",
+      "occupancy": "OCCUPIED",
+      "heatSetpointCelsius": 21,
+      "coolSetpointCelsius": null,
+      "ambientCelsius": 21,
+      "humidityPercent": 51,
+      "hvacStatus": "OFF",
+      "fetchedAt": "2026-01-15T02:40:00.195Z"
+    },
+    "currentWeather": {
+      "time": "2026-01-14T18:30",
+      "timezone": "America/Los_Angeles",
+      "temperatureCelsius": 15.5,
+      "apparentTemperatureCelsius": 15,
+      "relativeHumidityPercent": 77,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "showersMm": 0,
+      "snowfallCm": 0,
+      "weatherCode": 3,
+      "cloudCoverPercent": 100,
+      "windSpeedKmh": 4,
+      "windDirectionDegrees": 101,
+      "windGustsKmh": 9,
+      "shortwaveRadiationWm2": 0,
+      "isDay": false
+    },
+    "forecast": {
+      "timezone": "America/Los_Angeles",
+      "hours": [
+        {
+          "time": "2026-01-14T18:00",
+          "temperatureCelsius": 15.5,
+          "apparentTemperatureCelsius": 15,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 4,
+          "windGustsKmh": 9,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T19:00",
+          "temperatureCelsius": 15.5,
+          "apparentTemperatureCelsius": 15,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 4,
+          "windGustsKmh": 9,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T20:00",
+          "temperatureCelsius": 15,
+          "apparentTemperatureCelsius": 14.5,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 4,
+          "windGustsKmh": 8,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T21:00",
+          "temperatureCelsius": 15,
+          "apparentTemperatureCelsius": 14.5,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 4,
+          "windGustsKmh": 8,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T22:00",
+          "temperatureCelsius": 15,
+          "apparentTemperatureCelsius": 14.5,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 100,
+          "windSpeedKmh": 4,
+          "windGustsKmh": 8,
+          "shortwaveRadiationWm2": 0
+        },
+        {
+          "time": "2026-01-14T23:00",
+          "temperatureCelsius": 14.5,
+          "apparentTemperatureCelsius": 14,
+          "precipitationProbabilityPercent": 0,
+          "precipitationMm": 0,
+          "cloudCoverPercent": 99,
+          "windSpeedKmh": 4,
+          "windGustsKmh": 8,
+          "shortwaveRadiationWm2": 0
+        }
+      ]
+    },
+    "heatingResponse": {
+      "afterLongOff": {
+        "hoursPerDegree": 2.1,
+        "runs": 7,
+        "lastRun": "2026-01-14",
+        "outdoorCelsius": 11
+      },
+      "houseWarm": {
+        "hoursPerDegree": 1.2,
+        "runs": 8,
+        "lastRun": "2026-01-13",
+        "outdoorCelsius": 11
+      }
+    }
+  }
+}

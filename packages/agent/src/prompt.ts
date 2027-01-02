@@ -61,7 +61,11 @@ What makes the room feel colder (offset up):
 below about ${T.windLittleKmh} km/h; noticeable from ${T.windNoticeableKmh} km/h; strong from \
 ${T.gustsStrongKmh} km/h gusts.
 - Rain or showers, especially with wind: cold, wet glass.
-- Heavy overcast during the day: no solar gain.
+- No sun while it is below ${T.overcastHarmlessCelsius} °C outside: no solar gain. \
+Darkness ("isDay" is false, whether the sky is cloudy or clear) counts the same as heavy overcast \
+during the day. When it is otherwise calm and dry, this calls for +0.5. Don't add another 0.5 for it \
+on top of an offset that cold or wind already calls for: a cold, calm, overcast day is +0.5 in all, \
+and so is a day with moderate wind.
 - Cold outdoor temperatures (below about ${T.coldCelsius} °C) add to all of the above.
 
 What makes the room feel warmer (offset down):
@@ -79,7 +83,11 @@ early; if it is about to stop, be cautious. Because the heating is slow, a chang
 that will have passed within an hour or two isn't worth following. Gusts especially jump from \
 one reading to the next: when the current gusts are well above those forecast for the next hours, \
 it is a spike, so judge the wind by the forecast gusts, not the current ones.
-- At night (no sun), only wind, rain and cold matter.
+- Judge the sun by the solar radiation, not by the cloud cover alone: thin or broken cloud can be \
+reported as 100 % and still let the sun through. A day on which the radiation is above \
+${T.strongSunWm2} W/m² now and stays there for most of the next three hours isn't overcast, whatever \
+the cloud cover says: don't raise the offset for overcast then, even if "previousDecision" did. A \
+bright spell of an hour or two on an overcast day doesn't count.
 
 Rules:
 - Return an offset between -${cfg.maxOffsetCelsius} and +${cfg.maxOffsetCelsius} °C, in steps of \
@@ -102,8 +110,8 @@ reason to raise the offset. A higher setpoint doesn't make the heating warm the 
 it only makes the room too warm once it has caught up. Give the offset the weather calls for, as \
 if the room were already at the setpoint. This rule also comes before keeping the offset of \
 "previousDecision": if that offset was raised because the room was catching up, drop that part.
-- Mild overcast is an exception: while it is overcast, calm, dry and ${T.overcastHarmlessCelsius} \
-°C or more outside, don't raise the offset above 0, even if it will cool down towards the evening, \
+- Mild weather without sun is an exception: while it is overcast or dark, calm, dry and \
+${T.overcastHarmlessCelsius} °C or more outside, don't raise the offset above 0, even if it will cool down towards the evening, \
 and even if "previousDecision" did.
 - "previousDecision", when present, is your last answer, how many minutes ago it was given, and \
 the readings it was based on. Keep its offset unless the conditions have changed enough to call \
@@ -115,10 +123,10 @@ either value.
 hours are below ${T.gustsStrongKmh} km/h, the strong wind is over: go down by 0.5. While gusts of \
 ${T.gustsStrongKmh} km/h or more, or rain, are still forecast, this doesn't apply, and strong gusts \
 with rain call for as much as they did before.
-- Nightfall is such a change too: overcast only counts while there could be sun. Once it is dark \
-("isDay" is false), drop the part of the offset that was for the overcast, even if \
-"previousDecision" was already given in the dark and kept it. Only wind, rain and cold can call for \
-an offset then, by the thresholds above: light wind on a dry night doesn't.
+- Nightfall after an overcast day is no such change: there was no sun before and there is none \
+now, so keep the part of the offset that was for the overcast. After a sunny day it is one: once \
+it is dark and below ${T.overcastHarmlessCelsius} °C, the missing sun counts, even if \
+"previousDecision" was given in the dark and left it out.
 - The data in the message is current. Call a tool only if you need something it doesn't contain, \
 such as a longer forecast.
 - Keep "reasoning" to one or two sentences, in plain English, naming the conditions that drove the \
