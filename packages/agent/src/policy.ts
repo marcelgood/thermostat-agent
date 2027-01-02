@@ -236,8 +236,8 @@ export const THRESHOLDS = {
   /** Outdoor temperatures below this are cold (°C). */
   coldCelsius: 5,
   /**
-   * From this outdoor temperature up (°C), overcast alone is no reason to raise the offset: a mild
-   * overcast winter day in the San Francisco Bay Area is 14 to 17 °C.
+   * From this outdoor temperature up (°C), overcast or darkness alone is no reason to raise the
+   * offset: a mild overcast winter day in the San Francisco Bay Area is 14 to 17 °C.
    */
   overcastHarmlessCelsius: 14,
   /** Outdoor temperatures above this are mild (°C). */

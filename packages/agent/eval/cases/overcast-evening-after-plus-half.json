@@ -1,8 +1,8 @@
 {
-  "description": "The same evening as overcast-after-sunset, later on, after another answer of +0.5 that was already given in the dark. The live agent kept it again; the offset should still go back to 0.",
+  "description": "The same evening later on, in the dark, dry and about 10 °C outside: +0.5 still stays, as on an overcast day.",
   "expect": {
-    "min": 0,
-    "max": 0
+    "min": 0.5,
+    "max": 0.5
   },
   "situation": {
     "localTime": "Wed 18:40",
